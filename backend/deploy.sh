@@ -4,8 +4,18 @@ set -e
 
 IMAGE_NAME=${1:-backend:1.0}
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ENV_FILE="${SCRIPT_DIR}/.env"
+# Fail before changing a slot when an image has not been transferred yet.
+docker image inspect "$IMAGE_NAME" >/dev/null
+exec 9>/home/ubuntu/.ody-backend-deploy.lock
+flock -n 9 || { echo 'ERROR: Another Blue-Green deployment is running'; exit 1; }
+
+# Optional DB rollout: a root-managed env file opts both slots into the same network.
+DOCKER_RUNTIME_ARGS=()
+if [ -e /etc/ody/backend.env ]; then
+    test -r /etc/ody/backend.env || { echo 'ERROR: backend.env is not readable'; exit 1; }
+    docker network inspect ody-internal >/dev/null
+    DOCKER_RUNTIME_ARGS=(--network ody-internal --env-file /etc/ody/backend.env)
+fi
 
 NGINX_CONFIG="/etc/nginx/sites-available/backend"
 
@@ -19,11 +29,6 @@ echo "======================================"
 echo " Blue-Green Deployment"
 echo " Image: $IMAGE_NAME"
 echo "======================================"
-
-if [ ! -f "$ENV_FILE" ]; then
-    echo "ERROR: $ENV_FILE not found. Create it on this host before deploying."
-    exit 1
-fi
 
 # --------------------------------------------------
 # 1. 현재 활성 포트 확인
@@ -75,10 +80,10 @@ fi
 echo "Starting new container..."
 
 docker run -d \
+    "${DOCKER_RUNTIME_ARGS[@]}" \
     --name "$TARGET_CONTAINER" \
     --restart unless-stopped \
     -p "127.0.0.1:${TARGET_PORT}:8080" \
-    --env-file "$ENV_FILE" \
     "$IMAGE_NAME"
 
 # --------------------------------------------------
@@ -155,7 +160,12 @@ fi
 # 7. Nginx Reload
 # --------------------------------------------------
 
-sudo systemctl reload nginx
+if ! sudo systemctl reload nginx; then
+    sudo sed -i "s/server 127.0.0.1:${TARGET_PORT};/server 127.0.0.1:${CURRENT_PORT};/" "$NGINX_CONFIG"
+    sudo nginx -t && sudo systemctl reload nginx
+    echo 'ERROR: Reload failed; previous upstream restored and both containers retained.'
+    exit 1
+fi
 
 echo "Nginx switched to port $TARGET_PORT."
 

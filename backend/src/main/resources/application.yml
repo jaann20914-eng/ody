@@ -1,6 +1,12 @@
 server:
   port: 8080
 
+spring:
+  profiles:
+    default: standalone
+    group:
+      local: db
+
 management:
   endpoints:
     web:
@@ -10,13 +16,10 @@ management:
     health:
       probes:
         enabled: false
-
-spring:
-  datasource:
-    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
-    driver-class-name: org.postgresql.Driver
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
 
 mybatis:
   mapper-locations: classpath:mapper/**/*.xml
