@@ -82,3 +82,10 @@ Gradle/npm이 생성하는 `.gradle/`, `build/`, `node_modules/`, `dist/`는 각
 
 운영 secret과 서버 configuration은 Git에 저장하지 않는다. 운영 상태와 runbook은
 `docs/infra/STATUS.md`, `docs/infra/RUNBOOKS.md`를 따른다.
+
+## 브랜치·MR·Jira 규칙
+
+작업은 Jira 이슈를 먼저 만들고, 그 키가 들어간 `<part>/<type>/<KEY>-<desc>` 브랜치에서 한다.
+MR target은 파트별 dev 브랜치다: `frontend/dev`, `backend/dev`, `data/dev`. `infra`와 `docs`만 `master`로 간다.
+파트 dev로 merge되면 Jira 이슈가 자동으로 완료된다. 이슈 생성·진행 중 전환은 자동이 아니다.
+상세 규칙과 예외는 [GitLab Jira 자동화](docs/gitlab-jira-automation.md) 첫 절을 따른다.

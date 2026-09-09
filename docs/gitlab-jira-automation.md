@@ -1,5 +1,30 @@
 # GitLab MR 병합에 따른 Jira 이슈 자동 종료
 
+## 팀 요약 — 먼저 읽기
+
+이 자동화는 **한 가지만** 한다: 작업 브랜치 MR이 **같은 파트의 dev 브랜치로 실제 merge**되면
+브랜치 이름의 Jira 이슈를 **완료**로 바꾼다. 그 외에는 아무것도 하지 않는다.
+
+| 단계 | 누가 / 무엇이 | 규칙 |
+| --- | --- | --- |
+| Jira 이슈 생성 | 사람, 또는 Claude(JAM `jira_write_plan` → `jira_write_apply`) | 작업 시작 전에 만든다. **자동화는 이슈를 만들지 않는다.** |
+| 작업 브랜치 | 작업자 | `backend/feat/S15P21A405-57-nearby-users` 처럼 `<part>/<type>/<KEY>-<desc>`. 파트는 `frontend`, `backend`, `data` |
+| MR target | 작업자 | **`frontend/dev`, `backend/dev`, `data/dev`**. `infra/*`, `common/docs/*`는 `master` (자동 종료 대상 아님) |
+| Jira 완료 전환 | Jira Automation | MR이 `<part>/dev`로 merge된 순간. 사람이 Jira를 만지지 않는다 |
+| dev → master 승격 | 파트 리드 | 자동화는 이 MR을 무시한다. 이슈는 이미 완료 상태다 |
+
+자주 헷갈리는 것:
+
+- **이슈가 없으면 만들어 주나?** 아니다. 이슈가 없으면 Audit log에 `MISSING_OR_INACCESSIBLE`만 남고 끝난다.
+  이슈는 반드시 먼저 만들고, 그 키로 브랜치를 만든다.
+- **master로 MR을 올리면?** 코드는 들어가지만 Jira는 움직이지 않는다. 완료는 수동으로 바꿔야 한다.
+- **push나 commit만 해도 되나?** 아니다. GitLab Webhook은 Merge request events만 보낸다. MR을 열기만 해도 아무 일 없다.
+- **`진행 중`은 자동으로 바뀌나?** 아니다. 이슈를 만든 사람이 직접 바꾼다.
+- **브랜치에 키가 두 개거나 형식이 다르면?** 무시된다. 키는 하나, 정확히 `S15P21A405-숫자`.
+
+2026-09-10 기준 원격 dev 브랜치: `data/dev`만 존재. `backend/dev`, `frontend/dev`는 파트 리드가
+`master` 기준으로 만든 뒤 사용한다.
+
 ## 적용 상태와 조사 결과
 
 2026-09-09 기준 Jira Automation 규칙 `GitLab part dev merge to Done`을 생성·활성화하고,
