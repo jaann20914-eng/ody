@@ -39,7 +39,9 @@ Merge request events만 선택했고 SSL 검증과 Jira 전용 custom header 인
 open 이벤트는 첫 조건(merge|merged)에서, merge 이벤트는 소스 브랜치 정규식(infra 는 대상 파트가 아님)에서 정상 IGNORE 되었다.
 따라서 Webhook 전달·인증·조건 평가까지는 검증됐고, 이슈 조회·전환·actor 권한은 아직 실제 이벤트로 검증하지 않았다.
 같은 날 AI/Data 파트명을 `data` 로 정하며 규칙 정규식과 설명을 `(frontend|backend|data)` 로 수정했고, 원격에 `data/dev` 를 만들었다(`master` 기준).
-첫 `data/*` → `data/dev` MR merge 가 전환 인수 테스트다.
+2026-09-10 01:53 KST 첫 전환 인수 테스트 통과: MR !4 `data/chore/S15P21A405-108-music-map-serving-bootstrap` → `data/dev` merge.
+Audit log `bf663346` 상태 **성공**(2.60초), S15P21A405-108 이 `진행 중` → `완료` 로 전환됨(01:53:19). 직전 01:47:12 open 이벤트는 정상 IGNORE.
+작업 유형 `작업`(Task) 에 대해 actor 전환 권한과 완료 목적지 확인됨. 다른 작업 유형은 미검증.
 
 저장소 조사 결과:
 
@@ -342,12 +344,12 @@ Lookup·Transition 오류를 Audit log에서 확인한다. 새 메트릭 서버�
 
 - [x] GitLab Custom headers 제공 여부와 HTTPS URL·SSL 검증 설정 확인
 - [x] Jira 프로젝트 범위 규칙 생성 및 활성화
-- [x] 필드 조건·Smart values 실행 확인 (2026-09-09 infra MR 이벤트 2건, 조건 단계까지). JQL 분기·전환은 미확인
-- [ ] 모든 작업 유형의 완료 목적지와 actor 전환 권한 확인
-- [ ] 세 파트 실제 병합, 제외 사례, 이미 완료 재전송 확인
+- [x] 필드 조건·Smart values·JQL 분기·전환 실행 확인 (2026-09-10 MR !4, data 파트, 성공)
+- [ ] 모든 작업 유형의 완료 목적지와 actor 전환 권한 확인 (`작업` 유형만 확인됨. 스토리·버그 등 미확인)
+- [ ] 세 파트 실제 병합, 제외 사례, 이미 완료 재전송 확인 (data 병합 1건, infra 제외 1건, open 무시 2건 확인. frontend/backend 병합·재전송 미확인)
 - [ ] 실패·재전송 담당자 지정, 동시 중복 한계 수용 여부 결정
 - [x] Jira 규칙 활성화 및 GitLab MR Webhook 저장
-- [x] 실제 이벤트의 Audit log 증거 확보 (IGNORE 2건). 이슈 이력(DONE) 증거는 미확보
+- [x] 실제 이벤트의 Audit log 증거 확보 (IGNORE 3건, 성공 1건 `bf663346`). 이슈 이력: S15P21A405-108 완료 전환
 
 설정 export가 필요하면 Jira UI가 제공하는 실제 export를 사용하고 URL·secret·계정 식별자를
 검토·제거한 뒤 별도로 관리한다. 존재 여부를 검증하지 않은 import JSON은 제공하지 않는다.
