@@ -1,5 +1,7 @@
 # GitLab MR 병합에 따른 Jira 이슈 자동 종료
 
+> 팀원용 안내는 [팀 개발 흐름](TEAM_WORKFLOW.md)을 먼저 읽는다. 이 문서는 자동화 설계·운영 기록이다.
+
 ## 팀 요약 — 먼저 읽기
 
 이 자동화는 **한 가지만** 한다: 작업 브랜치 MR이 **같은 파트의 dev 브랜치로 실제 merge**되면
@@ -10,6 +12,7 @@
 | Jira 이슈 생성 | 사람, 또는 Claude(JAM `jira_write_plan` → `jira_write_apply`) | 작업 시작 전에 만든다. **자동화는 이슈를 만들지 않는다.** |
 | 작업 브랜치 | 작업자 | `backend/feat/S15P21A405-57-nearby-users` 처럼 `<part>/<type>/<KEY>-<desc>`. 파트는 `frontend`, `backend`, `data` |
 | MR target | 작업자 | **`frontend/dev`, `backend/dev`, `data/dev`**. `infra/*`, `common/docs/*`는 `master` (자동 종료 대상 아님) |
+| Jira 진행 중 전환 | Claude(브랜치 생성 직후) 또는 사람 | 작업 시작. 자동화 대상 아님 |
 | Jira 완료 전환 | Jira Automation | MR이 `<part>/dev`로 merge된 순간. 사람이 Jira를 만지지 않는다 |
 | dev → master 승격 | 파트 리드 | 자동화는 이 MR을 무시한다. 이슈는 이미 완료 상태다 |
 
@@ -22,8 +25,8 @@
 - **`진행 중`은 자동으로 바뀌나?** 아니다. 이슈를 만든 사람이 직접 바꾼다.
 - **브랜치에 키가 두 개거나 형식이 다르면?** 무시된다. 키는 하나, 정확히 `S15P21A405-숫자`.
 
-2026-09-10 기준 원격 dev 브랜치: `data/dev`만 존재. `backend/dev`, `frontend/dev`는 파트 리드가
-`master` 기준으로 만든 뒤 사용한다.
+2026-09-10 기준 원격 dev 브랜치: `backend/dev`, `data/dev` 존재(`master` 기준). `frontend/dev`는 기존 `frontend`
+브랜치와 refname 충돌로 생성 불가. FE 리드가 `frontend` 브랜치를 정리한 뒤 만든다.
 
 ## 적용 상태와 조사 결과
 
