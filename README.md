@@ -62,6 +62,7 @@ python scripts/verify.py --local --infra
 | `ops/` | 서버 점검, DB backup/restore, 성능 실행 도구 | 구축된 운영 환경에서 반복 실행하는 runbook 도구 |
 | `observability/` | Grafana dashboard source | Dashboard 변경 이력을 Git에서 관리하기 위한 기준 파일 |
 | `scripts/` | 로컬 환경 진입점과 저장소 통합 검증 | `dev.py`, `verify.py`처럼 여러 영역을 함께 다루는 공통 명령 |
+| `data/` | 음악 지도 AI/Data 트랙: 서빙 메타, specs, 파이프라인, 게이트, 테스트 | 독립 Python 환경(`data/.venv`)에서 검증하는 Data 프로젝트. 규칙은 `data/AGENTS.md` |
 | `docs/` | 인프라 설계, 운영 절차, 팀/담당자 문서 | 실제 구성의 상태와 검증·복구 절차를 공유하는 문서 원본 |
 | `.git/` | Git 내부 metadata | 로컬 clone에만 존재하며 직접 수정하지 않는 저장소 관리 영역 |
 
@@ -76,6 +77,7 @@ python scripts/verify.py --local --infra
 | `.gitignore`, `.gitattributes` | 저장소 전체 Git 규칙 |
 | `.env.local.example` | Backend와 세 로컬 데이터 서비스가 함께 사용하는 개발 환경변수 예시 |
 | `.env.local` | Git에서 제외되는 개인별 로컬 개발값 |
+| `CLAUDE.md`, `.claude/`, `.mcp.json`, `.jira-agent/` | Claude Code Jira-first 훅·규칙. git 밖, 팀 키트 `ody-jira-kit` 로 각자 설치 |
 
 Gradle/npm이 생성하는 `.gradle/`, `build/`, `node_modules/`, `dist/`는 각 프로젝트 내부의 Git 제외
 산출물이다. 저장소 루트에는 두지 않는다.
