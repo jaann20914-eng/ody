@@ -14,7 +14,7 @@ Jira 이슈 만들기 ──▶ 키 붙인 브랜치 ──▶ 커밋·push ─�
 | --- | --- | --- |
 | 해야 할 일 | 이슈를 만든 사람 또는 Claude | 이슈 생성 시 |
 | 진행 중 | Claude(브랜치 만들 때) 또는 사람(수동) | 작업 시작 |
-| 완료 | **Jira Automation** | MR이 `<part>/dev`로 merge된 순간 |
+| 완료 | **Jira Automation** (actor: Automation for Jira) | MR이 `<part>/dev`로 merge된 순간. 누가 merge했는지 이슈 댓글로 남는다 |
 
 자동화는 **완료 전환만** 한다. 이슈를 만들어 주지 않고, push나 MR 열기에는 반응하지 않는다.
 

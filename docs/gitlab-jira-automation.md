@@ -203,6 +203,8 @@ project = S15P21A405 AND key = "{{jiraKey}}"
 3. **Transition work item** 액션의 목적지 상태에서 실제 **완료**를 선택한다. 숫자 transition ID를 작성하지 않는다.
 4. **Re-fetch work item data** 후 Status가 **완료**인지 다시 확인한다.
 5. 확인을 통과한 경우에만 공통 필드와 `result=DONE`을 로그에 남긴다.
+6. **업무 항목에 댓글 추가**: `GitLab MR !{{webhookData.object_attributes.iid}} merged by {{webhookData.user.name}} (@{{webhookData.user.username}}) → {{webhookData.object_attributes.target_branch}}. {{webhookData.object_attributes.url}}`.
+   규칙 actor 는 **Automation for Jira** 라서 전환 이력에 사람 이름이 남지 않는다. 누가 merge 했는지는 이 댓글이 기록한다(GitLab 이벤트의 `user` = merge 한 사람). 2026-09-10 추가.
 
 각 로그는 `mr={{webhookData.object_attributes.iid}} source={{webhookData.object_attributes.source_branch}} target={{webhookData.object_attributes.target_branch}} key={{jiraKey}} result=...` 형식을 유지한다.
 액션이 실패하면 뒤의 로그가 실행되지 않을 수 있다. 이때 Jira 자체 감사 로그가 실패 결과의 기준이다.
