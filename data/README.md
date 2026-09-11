@@ -2,6 +2,7 @@
 
 AcousticBrainz 660만 곡 좌표(PCA-16)·사분할 트리(깊이 6, 4,096 리프)·후처리 규칙을 서빙하는 Python 서비스와 Spark 이식.
 현재 번들 `serving/v2.1-pca16`, 09-09 길이 규칙 반영 `v2.2-pca16` 예정. 배경은 `docs/HANDOVER_TEAM.md`, 실험 이력은 `docs/HANDOVER.md`.
+주변 탐색·여정 알고리즘의 BE 전달본은 `docs/BE_ALGORITHM_HANDOFF.md`.
 
 ## 읽는 순서
 1. `AGENTS.md` — 규칙 · 2. `specs/README.md` — SDD 규약·하네스 · 3. `specs/00_artifact_contract/spec.md` — 인터페이스 · 4. `specs/DECISIONS.md` — D1~D6
@@ -30,5 +31,5 @@ data/
 ├── serving/                 # CURRENT.json + <version>/ (json·csv 만 git, parquet·npz 는 볼륨)
 ├── tests/                   # conftest(공용 fixture·skip) check_contract test_contract test_postprocess_rules · 신설: test_<모듈> bench_<모듈> test_spark_parity
 ├── output/                  # 벤치·리포트 json·md (README 참조)
-└── docs/                    # HANDOVER plan_release1 qual_*
+└── docs/                    # HANDOVER plan_release1 qual_* BE_ALGORITHM_HANDOFF
 ```
