@@ -33,7 +33,7 @@ git show da646f6^:data/retrieval/postprocess.py    # 후처리 규칙
 | `genre` / `music_genre` | 29 / 71,285 | 장르 표시용. 곡 66,036개(전체의 1.0%)만 링크가 있다 |
 | `map_sample` | 1,094 | 1레이어 첫 화면(스펙 16) |
 
-인덱스: `music_location_hnsw`(vector_l2_ops) · 평면 GiST 인덱스(1·2레이어용).
+인덱스 3개: `music_location_hnsw_idx`(16차원 L2, `vector_l2_ops`) · `music_l1_gist`(`point(pc1,pc2)`, 421 MB) · `music_l2_gist`(`point(pc3,pc4)`, 421 MB).
 
 ### 참조 구현에는 있었지만 DB 에는 없는 것
 
