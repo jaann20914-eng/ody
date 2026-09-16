@@ -77,6 +77,21 @@ def music_csv_line(song_id, row, genre_ids):
     return csv_line(values), neo4j, codes
 
 
+def clear_output(spark, path):
+    """saveAsTextFile 은 경로가 있으면 FileAlreadyExistsException 을 던진다. 잡이 자기 출력을 지운다.
+
+    스크립트 밖에서 지우면 실행이 겹쳤을 때 한쪽이 지우고 다른 쪽이 다시 만들어 충돌한다(2026-09-16).
+    """
+    jvm = spark.sparkContext._jvm
+    hadoop_conf = spark.sparkContext._jsc.hadoopConfiguration()
+    uri = jvm.java.net.URI(path)
+    fs = jvm.org.apache.hadoop.fs.FileSystem.get(uri, hadoop_conf)
+    target = jvm.org.apache.hadoop.fs.Path(path)
+    if fs.exists(target):
+        print("기존 출력 삭제: {}".format(path), flush=True)
+        fs.delete(target, True)
+
+
 def build(spark, args):
     from pyspark.sql import functions as F
 
@@ -126,6 +141,8 @@ def build(spark, args):
 
     emitted = ordered.map(emit)
     emitted.persist()
+    for table in TABLES:
+        clear_output(spark, os.path.join(args.out, table))
     emitted.map(lambda item: item[1]).saveAsTextFile(os.path.join(args.out, "music"))
     emitted.map(lambda item: item[2]).saveAsTextFile(os.path.join(args.out, "neo4j_music"))
 

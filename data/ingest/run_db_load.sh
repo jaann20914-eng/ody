@@ -15,8 +15,19 @@
 set -euo pipefail
 
 SPARK="${ODY_SPARK_SUBMIT:-/opt/spark/bin/spark-submit}"
+# Spark 4.2 + Jetty ee10 에서 YARN 프록시 필터(AmIpFilter)가 javax.servlet 기반이라 UI 부착이 깨진다:
+#   java.lang.IllegalStateException: No filter named org.apache.spark.deploy.yarn.AmIpFilter
+# UI 는 잡 실행과 무관하므로 끈다. 진행 상황은 YARN ResourceManager(:8088)에서 본다.
+SPARK_CONF="${ODY_SPARK_CONF:---conf spark.ui.enabled=false}"
 HDFS_IN="${ODY_HDFS_DATA:-hdfs:///ody/data}"
 HDFS_OUT="${ODY_HDFS_CSV:-$HDFS_IN/ingest_csv}"
+# 입력 경로는 따로 덮어쓸 수 있다. 클러스터가 재계산한 coords 는 로컬 번들과 최대 1.91e-06 다르고
+# 스펙 18 AC2 는 비트 단위 일치를 요구한다. 번들 좌표를 올려 그쪽을 가리키는 쓰임이 있다.
+HDFS_CATALOG="${ODY_HDFS_CATALOG:-$HDFS_IN/catalog}"
+HDFS_COORDS="${ODY_HDFS_COORDS:-$HDFS_IN/coords}"
+HDFS_META="${ODY_HDFS_META:-$HDFS_IN/v2_meta}"
+HDFS_SONG_META="${ODY_HDFS_SONG_META:-$HDFS_IN/v2_song_meta}"
+HDFS_FEATS="${ODY_HDFS_FEATS:-$HDFS_IN/v2_feats $HDFS_IN/v2_feats_pilot}"
 STAGE_DIR="${ODY_STAGE_DIR:-/home/ubuntu/stage/ingest_csv}"   # /data 는 root 소유라 못 쓴다
 APP_NODE="${ODY_APP_NODE:-ubuntu@j15a405.p.ssafy.io}"
 APP_SSH_KEY="${ODY_APP_SSH_KEY:-$HOME/.ssh/J15A405T.pem}"
@@ -52,7 +63,11 @@ ROOT="$(dirname "$HERE")"
 STAMP="$(date +%Y-%m-%d)"
 REPORT="$ROOT/output/spark_run_S7_$STAMP.json"
 
-app_psql() { ssh -i "$APP_SSH_KEY" "$APP_NODE" "docker exec -i ${ODY_PG_CONTAINER:-ody-postgres} bash -lc 'psql -tA -v ON_ERROR_STOP=1 -U \$POSTGRES_USER -d \$POSTGRES_DB -c \"$1\"'"; }
+# SQL 은 stdin 으로 보낸다. -c 로 넘기면 SQL 안의 홑따옴표가 bash -lc '...' 를 끊는다(2026-09-16).
+app_psql() {
+  printf '%s\n' "$1" | ssh -i "$APP_SSH_KEY" "$APP_NODE" \
+    "docker exec -i ${ODY_PG_CONTAINER:-ody-postgres} bash -lc 'psql -tA -v ON_ERROR_STOP=1 -U \$POSTGRES_USER -d \$POSTGRES_DB -f -'"
+}
 app_psql_file() {   # 로컬 SQL 파일을 컨테이너에서 실행한다
   local file="$1"; shift
   scp -q -i "$APP_SSH_KEY" "$file" "$APP_NODE:$REMOTE_DIR/$(basename "$file")"
@@ -61,42 +76,42 @@ app_psql_file() {   # 로컬 SQL 파일을 컨테이너에서 실행한다
 
 echo "== 0. HDFS 입력 확인 — 없는 것만 올린다"
 # v2_meta·v2_song_meta 가 없으면 album·release_year·album_mbid·장르가 빈 채로 적재된다.
-for pair in "v2_meta:v2_meta.parquet" "v2_song_meta:v2_song_meta.parquet"; do
-  name="${pair%%:*}"; file="${pair##*:}"
-  if hdfs dfs -test -e "$HDFS_IN/$name" 2>/dev/null; then
-    echo "  $name 있음"
+for pair in "$HDFS_META:v2_meta.parquet" "$HDFS_SONG_META:v2_song_meta.parquet"; do
+  path="${pair%:*}"; file="${pair##*:}"
+  if hdfs dfs -test -e "$path" 2>/dev/null; then
+    echo "  $path 있음"
   elif [ -f "$LOCAL_WORK/$file" ]; then
-    echo "  $name 없음 → $LOCAL_WORK/$file 업로드"
-    hdfs dfs -put -f "$LOCAL_WORK/$file" "$HDFS_IN/$name"
+    echo "  $path 없음 → $LOCAL_WORK/$file 업로드"
+    hdfs dfs -put -f "$LOCAL_WORK/$file" "$path"
   else
-    echo "!! $HDFS_IN/$name 도 $LOCAL_WORK/$file 도 없다. album·연도·장르가 빈 값으로 나간다." >&2
+    echo "!! $path 도 $LOCAL_WORK/$file 도 없다. album·연도·장르가 빈 값으로 나간다." >&2
     echo "   ODY_WORK 로 경로를 주거나 먼저 올려라. 그래도 진행하려면 5초 안에 Ctrl-C 하지 않으면 계속한다." >&2
     sleep 5
   fi
 done
-for required in catalog coords v2_feats v2_feats_pilot; do
-  hdfs dfs -test -e "$HDFS_IN/$required" || { echo "!! $HDFS_IN/$required 가 없다. S3·S5 를 먼저 돌려라." >&2; exit 1; }
+for required in "$HDFS_CATALOG" "$HDFS_COORDS" $HDFS_FEATS; do
+  hdfs dfs -test -e "$required" || { echo "!! $required 가 없다. 먼저 올리거나 S3·S5 를 돌려라." >&2; exit 1; }
 done
 
 if [ "$WITH_S5" = "1" ]; then
   echo "== 0b. S5 카탈로그 규칙 재제출 — 규칙이 바뀌었으면 여기서 다시 판정한다"
   S5_REPORT="$ROOT/output/spark_run_S5_$STAMP.json"
-  hdfs dfs -rm -r -f "$HDFS_IN/catalog"
-  "$SPARK" --master yarn --deploy-mode client     --num-executors 2 --executor-memory 4g --executor-cores 2 --driver-memory 2g     --name ody-S5-catalog "$ROOT/spark/jobs/catalog_rules.py"     --in "$HDFS_IN/catalog_input" --out "$HDFS_IN/catalog"     ${EXPECT_EXCLUDED:+--expect-excluded "$EXPECT_EXCLUDED"}     --report "$S5_REPORT"
+  hdfs dfs -rm -r -f "$HDFS_CATALOG"
+  "$SPARK" --master yarn --deploy-mode client $SPARK_CONF     --num-executors 2 --executor-memory 4g --executor-cores 2 --driver-memory 2g     --name ody-S5-catalog "$ROOT/spark/jobs/catalog_rules.py"     --in "$HDFS_IN/catalog_input" --out "$HDFS_CATALOG"     ${EXPECT_EXCLUDED:+--expect-excluded "$EXPECT_EXCLUDED"}     --report "$S5_REPORT"
   echo "실행 증거: $S5_REPORT"
 fi
 
 if [ "$SKIP_SPARK" = "0" ]; then
   echo "== 1. S7 제출 — CSV 를 $HDFS_OUT 에 쓴다"
   hdfs dfs -rm -r -f "$HDFS_OUT"        # saveAsTextFile 은 기존 경로가 있으면 실패한다
-  "$SPARK" --master yarn --deploy-mode client \
+  "$SPARK" --master yarn --deploy-mode client $SPARK_CONF \
     --num-executors 2 --executor-memory 4g --executor-cores 2 --driver-memory 2g \
     --name ody-S7-ingest-csv \
     --py-files "$ROOT/ingest/build_csv.py" \
     "$ROOT/spark/jobs/db_load_csv.py" \
-    --catalog "$HDFS_IN/catalog" --coords "$HDFS_IN/coords" \
-    --meta "$HDFS_IN/v2_meta" --song-meta "$HDFS_IN/v2_song_meta" \
-    --feats "$HDFS_IN/v2_feats" "$HDFS_IN/v2_feats_pilot" \
+    --catalog "$HDFS_CATALOG" --coords "$HDFS_COORDS" \
+    --meta "$HDFS_META" --song-meta "$HDFS_SONG_META" \
+    --feats $HDFS_FEATS \
     --out "$HDFS_OUT" \
     ${EXPECT_ROWS:+--expect-rows "$EXPECT_ROWS"} \
     --report "$REPORT"

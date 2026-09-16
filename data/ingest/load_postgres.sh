@@ -107,10 +107,16 @@ echo "== 1b. genre 대조 — build_csv 의 genre.csv 와 DB 의 $GENRE_TABLE �
 # 코드 하나가 통째로 사라지면 그 뒤 id 가 전부 밀리고, 곡-장르 링크가 조용히 어긋난 채 들어간다.
 DB_GENRE=$(psql_value "SELECT id || ',' || name FROM $GENRE_TABLE ORDER BY id;")
 CSV_GENRE=$(tail -n +2 "$CSV_DIR/genre.csv" | tr -d '\r')
-if [ -n "$DB_GENRE" ] && [ "$DB_GENRE" != "$CSV_GENRE" ]; then
-  echo "!! genre.csv 와 $GENRE_TABLE 의 (id,name) 이 다르다. 링크가 어긋난다 — 장르도 새 테이블에 적재해야 한다. 중단." >&2
-  diff <(echo "$DB_GENRE") <(echo "$CSV_GENRE") | head -20 >&2
-  exit 1
+SKIP_GENRE=0
+if [ -n "$DB_GENRE" ]; then
+  if [ "$DB_GENRE" != "$CSV_GENRE" ]; then
+    echo "!! genre.csv 와 $GENRE_TABLE 의 (id,name) 이 다르다. 링크가 어긋난다 — 장르도 새 테이블에 적재해야 한다. 중단." >&2
+    diff <(echo "$DB_GENRE") <(echo "$CSV_GENRE") | head -20 >&2
+    exit 1
+  fi
+  # 같으면 다시 넣지 않는다. 새 music 테이블에 적재할 때 genre 는 기존 행을 그대로 쓴다(PK 충돌 회피).
+  SKIP_GENRE=1
+  echo "  $GENRE_TABLE 이 genre.csv 와 같다 → 장르 COPY 는 건너뛴다"
 fi
 
 echo "== 2. HNSW 인덱스 드롭 (적재 후 다시 만든다)"
@@ -120,7 +126,7 @@ echo "== 3. COPY — SQL 을 파일로 만들어 psql -f 로 넣는다(따옴표
 COPY_SQL="/tmp/copy_$(date +%s).sql"   # 이전 실행 파일이 다른 소유자로 남으면 Permission denied 가 난다(2026-09-13)
 docker exec -i "$CONTAINER" bash -lc "cat > $COPY_SQL" <<SQL
 \timing on
-COPY $GENRE_TABLE (id, name) FROM '/tmp/genre.csv' WITH (FORMAT csv, HEADER true);
+$([ "$SKIP_GENRE" = "1" ] && echo "-- genre 는 DB 값과 같아 COPY 하지 않는다" || echo "COPY $GENRE_TABLE (id, name) FROM '/tmp/genre.csv' WITH (FORMAT csv, HEADER true);")
 -- title 이 빈 문자열인 곡이 3,977개 있다. FORCE_NOT_NULL 이 없으면 NULL 로 들어가 NOT NULL 위반이다.
 -- album_mbid 는 BE 가 2026-09-13 에 추가한 컬럼(D17). 없으면 먼저: ALTER TABLE $MUSIC_TABLE ADD COLUMN album_mbid VARCHAR(36);
 COPY $MUSIC_TABLE (id, mbid, title, artist, release_year, bpm, duration, album, youtube_url, location, play_cnt, youtube_cnt, album_mbid)

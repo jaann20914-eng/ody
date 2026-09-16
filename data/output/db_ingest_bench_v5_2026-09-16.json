@@ -1,0 +1,50 @@
+{
+  "stage": "S18 v5 재적재 — music_v2",
+  "date": "2026-09-16",
+  "jira": ["S15P21A405-382", "S15P21A405-381", "S15P21A405-385"],
+  "rules": "exclusion_rules_v5 (D18). base v2.1-pca16 6,624,399 → 제외 1,930,197 → 4,694,202",
+  "path": "S7 spark(YARN) → hdfs:///ody/data/ingest_csv → getmerge → scp → COPY (ingest/run_v5.sh)",
+  "why_not_jdbc": "5432 host port 없음(ody-internal 만). COPY 662만행 66초 실측 vs JDBC 분 단위",
+  "inputs_hdfs": {
+    "catalog": "/ody/data/catalog_v5 (로컬 v5 카탈로그 업로드. catalog_input 이 HDFS 에 없어 S5 클러스터 재판정은 못 함)",
+    "coords": "/ody/data/coords_v22 (serving/v2.2-pca16/coords_v2.parquet — 클러스터 재계산 coords 는 1.91e-06 차이라 AC2 위반)",
+    "feats": "/ody/data/v2_bpm (v2_feats+pilot 9.8GB 에서 mbid·rhythm.bpm 만 176MB)",
+    "meta": "/ody/data/v2_meta", "song_meta": "/ody/data/v2_song_meta"
+  },
+  "s7": {"application": "ody-S7-ingest-csv", "duration_s": 299.7,
+         "music_rows": 4694202, "genre_rows": 29, "music_genre_rows": 63187,
+         "note": "music.csv wc -l 4,694,226 = 헤더 1 + 곡 4,694,202 + 필드 안 개행 23(title 12·artist 3·album 8). CSV 규격상 정상"},
+  "copy": {"music_v2": 4694202, "music_genre_v2": 63187, "genre": "기존 29행 재사용(genre.csv 와 대조 후 COPY 건너뜀)"},
+  "verification": {
+    "id_range": [1, 4694202], "distinct_mbid": 4694202, "orphan_links": 0,
+    "vector_dims_16": 4694202, "bpm_null": 0, "youtube_url_not_null": 0,
+    "album_filled": 4669017, "album_pct": 99.46,
+    "release_year_filled": 4553395, "release_year_pct": 96.99,
+    "album_mbid_filled": 3197443, "album_mbid_pct": 68.11
+  },
+  "map_layer": {"map_sample_v2_cells": 850, "songs_covered": 4694202, "cnt_min": 1, "cnt_max": 98660,
+                "gist_l1_s": 14.6, "gist_l2_s": 16.0, "gist_size_mb": 299, "insert_s": 29.7, "update_cnt_s": 4.5,
+                "note": "v3 1,094셀 → 850. 곡이 줄어 빈 칸이 생김"},
+  "finish": {
+    "columns_added_from_music": ["acoustic_cnt integer", "video_id character varying(11)", "video_checked_at timestamp with time zone"],
+    "filled_from_music_by_mbid": {"video_id": 2319, "album": 0, "release_year": 0, "album_mbid": 0, "bpm": 0, "play_cnt": 0, "youtube_cnt": 0, "acoustic_cnt": 0},
+    "update_rows": 2319,
+    "indexes_copied": ["music_v2_vec_1_to_4 264MB", "music_v2_pc1_4 141MB", "music_v2_title_lower 143MB", "music_v2_artist_lower"],
+    "hnsw": {"index": "music_v2_location_hnsw_idx", "size_mb": 1652, "maintenance_work_mem": "6GB", "parallel_workers": 0,
+             "build_time": "미기록 — ~/hnsw.log 참조"},
+    "music_v2_total_mb": 4143, "db_total_gb": 12
+  },
+  "incidents": [
+    "Spark 4.2 + Jetty ee10: SparkUI 의 AmIpFilter 부착 실패 → spark.ui.enabled=false 로 우회",
+    "run_db_load.sh 동시 실행 3개 → load_postgres.sh 의 '행이 있으면 중단' 이 중복 COPY 를 막았다. run_v5.sh 에 YARN 중복 검사 추가",
+    "app_psql 의 -c 인용이 SQL 홑따옴표에 깨짐 → stdin(-f -) 으로 변경",
+    "genre 테이블에 이미 29행 → 대조 후 같으면 COPY 건너뛰기",
+    "DROP INDEX 가 HNSW 빌드 뒤에서 락 대기 → 취소. 순서: 값 채우기·btree 는 HNSW 뒤에 WHERE 로 바뀌는 행만"
+  ],
+  "remaining": [
+    "컷오버 결정: BE 가 music_v2 를 보게 할지, music→music_old / music_v2→music 이름 교체(playlist_item.music_id 재매핑 필요)",
+    "S5 클러스터 재판정: catalog_input 을 HDFS 에 만들어야 가능. 지금은 로컬 v5 카탈로그로 S7 만 클러스터 실행",
+    "Hit@10 재검증: 입력을 work/ 에 복사했고 exclusion_apply 가 찾도록 고쳤다. s1_apply 재실행 시 산출",
+    "Neo4j 재적재: neo4j_music.csv 는 HDFS 에 있음(4,694,202행). 컷오버와 함께"
+  ]
+}
