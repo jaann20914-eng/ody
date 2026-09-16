@@ -27,8 +27,14 @@ export interface Trail {
  * 이웃을 하나씩 들어보는 정찰이라 기준이 안 움직인다. 직전 곡을 요구하면 A→B 만 성립하고
  * A→C·A→D 는 영영 못 묻는다 — 10곡 들려주고 1건을 받는 꼴이다.
  *
- * 기준곡을 한 번도 안 들었으면(선택만 했으면) 그 탐색의 간선은 전부 무효다 — 비교할 소리가
- * 사용자에게 없다.
+ * **기준곡을 들었는지는 묻지 않는다** (S15P21A405-374). 예전에는 기준곡을 한 번도 안 들었으면
+ * 그 탐색의 간선을 전부 버렸다 — 비교할 소리가 사용자에게 없다는 이유였다. 그 전제가 바뀌었다:
+ * 이제 설문 카드가 기준곡과 방금 들은 곡을 **둘 다 그 자리에서 다시 들려주고**(S15P21A405-371),
+ * 카드가 떠 있는 동안 소리도 끊기지 않는다(S15P21A405-372). 비교할 소리를 **묻는 순간에** 줄 수
+ * 있으니, 미리 들었는지를 자격 조건으로 둘 이유가 없다.
+ *
+ * 버리는 쪽의 대가가 더 컸다. 기준곡을 안 들었다는 이유로 그 탐색의 응답이 **한 건도** 안 모였고,
+ * 사용자는 주변곡을 아무리 들어도 설문을 못 봤다.
  */
 export function nearbyEdge(
   musicId: number,
@@ -38,8 +44,6 @@ export function nearbyEdge(
   const { sessionId, center, neighbors } = list;
   const i = neighbors.findIndex((n) => n.musicId === musicId);
   if (i < 0) return null;
-  // 기준곡을 들어봤어야 비교가 성립한다
-  if (!trail.played.has(center.musicId)) return null;
   // 들려주지 못한 곡은 추천 품질과 무관하다 — 묻지도, 행을 남기지도 않는다
   if (trail.unplayable.has(center.musicId) || trail.unplayable.has(musicId)) return null;
   return {

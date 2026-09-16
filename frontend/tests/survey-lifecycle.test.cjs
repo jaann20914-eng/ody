@@ -132,14 +132,15 @@ test("selection, closing a panel and changing views preserve a question snapshot
   await flush(); assert.equal(s().pending, pending); assert.equal(s().prompt, null);
   p().playSingle(5, { kind: "nearby", centerMusicId: 4 });
   assert.equal(s().prompt, pending); answer(); await audible();
-  assert.equal(s().pending, null, "D was selected but never heard");
+  // 기준곡 D 를 듣지 않았어도 D→E 는 묻는다 (S15P21A405-374)
+  assert.equal(s().pending.target.anchorMusicId, 4);
 });
 
-test("after selecting D and hearing E, hearing D unlocks future D-neighbor pairs", async () => {
-  await play(5, { kind: "nearby", centerMusicId: 4 }); assert.equal(s().pending, null);
-  await play(4, { kind: "nearby", centerMusicId: 4 });
+test("a D neighbor asks from the first listen, heard anchor or not", async () => {
+  // 예전에는 기준곡 D 를 들어야 이 쌍이 열렸다. 이제 첫 청취부터 묻는다 (S15P21A405-374)
   await play(5, { kind: "nearby", centerMusicId: 4 });
   assert.equal(s().pending.target.anchorMusicId, 4);
+  assert.equal(s().pending.target.musicId, 5);
 });
 
 test("a just-heard D seeds D nearby without replaying D", async () => {
@@ -148,15 +149,14 @@ test("a just-heard D seeds D nearby without replaying D", async () => {
   assert.equal(s().pending.target.anchorMusicId, 4);
 });
 
-test("returning after actual D exploration requires hearing A again", async () => {
+test("returning after a D exploration keeps asking about A's neighbors", async () => {
   await pendingNearby(); p().playSingle(4); answer(); await audible();
   p().playSingle(5, { kind: "nearby", centerMusicId: 4 });
   answer(); await audible(); // A→D is still owed before entering D→E.
   p().playSingle(3, { kind: "nearby", centerMusicId: 1 }); answer(); await audible();
-  assert.equal(s().pending, null);
-  await play(1, { kind: "nearby", centerMusicId: 1 });
-  await play(3, { kind: "nearby", centerMusicId: 1 });
+  // 돌아와서 A 를 다시 들을 필요가 없다 — A→C 가 그대로 잡힌다 (S15P21A405-374)
   assert.equal(s().pending.target.anchorMusicId, 1);
+  assert.equal(s().pending.target.musicId, 3);
 });
 
 test("view-only detour does not expire A's listening eligibility", async () => {
@@ -199,7 +199,7 @@ for (const gap of [[2], [2, 3]]) {
   });
 }
 
-test("journey B→C is preserved before playing F in a selected-only D nearby view", async () => {
+test("journey B→C is answered first, then the selected-only D view still asks D→F", async () => {
   await pendingJourney();
   p().next(); answer(); await audible(); // C audible; B→C is now owed.
   const owed = s().pending;
@@ -208,11 +208,9 @@ test("journey B→C is preserved before playing F in a selected-only D nearby vi
   assert.equal(s().prompt, owed);
   assert.equal(p().currentMusicId, 3);
   answer(); await audible();
-  assert.equal(s().pending, null, "D was not heard, so D→F must not exist");
-  await play(4, { kind: "nearby", centerMusicId: 4 });
-  await play(6, { kind: "nearby", centerMusicId: 4 });
+  // D 를 듣지 않았어도 D→F 는 묻는다 (S15P21A405-374)
   assert.equal(s().pending.target.anchorMusicId, 4);
-  assert.equal(s().pending.target.musicId, 6);
+  assert.equal(s().pending.target.musicId, 5);
 });
 
 test("an unexpected later PLAYING report cannot replace the oldest unanswered question", async () => {
@@ -345,38 +343,20 @@ test("changing predecessor at the same rank cannot overwrite a different backend
   assert.notEqual(skipped.edge.target.sessionId, adjacent.edge.target.sessionId);
 });
 
-/* 기준곡 먼저 들려주기 (S15P21A405-371) */
+/* 기준곡을 안 들었어도 묻는다 (S15P21A405-374) */
 
-test("hearing a neighbor before its anchor plays the anchor instead", async () => {
-  const nearby = { kind: "nearby", centerMusicId: 1 };
-  // 기준곡 1을 한 번도 안 들은 채 이웃 2를 누른다
-  p().playSingle(2, nearby);
-  await flush();
-  assert.equal(p().currentMusicId, 1, "이웃이 아니라 기준곡이 걸려야 한다");
+test("a neighbor heard without its anchor still asks", async () => {
+  // 기준곡 1을 한 번도 안 들은 채 이웃 2를 듣는다
+  await play(2, { kind: "nearby", centerMusicId: 1 });
+  assert.ok(s().pending, "기준곡을 안 들었어도 물을 간선이 잡혀야 한다");
+  assert.equal(s().pending.target.anchorMusicId, 1);
+  assert.equal(s().pending.target.musicId, 2);
 });
 
-test("after the anchor is heard, neighbors play as asked", async () => {
-  const nearby = { kind: "nearby", centerMusicId: 1 };
-  await play(1, nearby);
-  p().playSingle(2, nearby);
-  await flush();
-  assert.equal(p().currentMusicId, 2);
-});
-
-test("a just-heard song counts as its own anchor", async () => {
-  // 4를 듣고 그 주변을 연다 — 자취는 비어 있어도 귀에는 방금 남아 있다
-  await play(4, { kind: "nearby", centerMusicId: 4 });
-  p().playSingle(5, { kind: "nearby", centerMusicId: 4 });
-  await flush();
-  assert.equal(p().currentMusicId, 5, "방금 들은 곡을 다시 틀어선 안 된다");
-});
-
-test("an unplayable anchor does not block its neighbors", async () => {
-  const nearby = { kind: "nearby", centerMusicId: 1 };
+test("an unplayable song is still never asked about", async () => {
   s().markUnplayable(1);
-  p().playSingle(2, nearby);
-  await flush();
-  assert.equal(p().currentMusicId, 2, "들을 수 없는 곡을 들으라고 하면 거기서 막힌다");
+  await play(2, { kind: "nearby", centerMusicId: 1 });
+  assert.equal(s().pending, null, "들려주지 못한 곡은 추천 품질과 무관하다");
 });
 
 /* 설문 카드가 떠 있는 동안의 재생 (S15P21A405-371) */

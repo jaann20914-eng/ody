@@ -47,12 +47,15 @@ export default function SongNearbyList({ items, centerMusicId }: SongNearbyListP
    * 10곡을 순서대로 듣는다 (S15P21A405-359). 열 번 눌러야 다 듣던 것을 한 번으로 줄인다 —
    * 이번 테스트가 묻는 게 "이 10곡이 닮게 들리나" 라 끝까지 듣는 사람이 많을수록 좋다.
    *
-   * **중심곡은 큐에 안 넣는다.** 방금 듣던 곡이고, 설문이 묻는 것도 이웃이 닮았나이다.
+   * **중심곡을 큐 맨 앞에 넣는다** (S15P21A405-374). 예전에는 "방금 듣던 곡" 이라고 보고 뺐는데,
+   * 주변 탐색을 켜고 이 버튼만 누르는 사람은 기준곡을 **끝내 한 번도 안 듣는다.** 그러면 이웃이
+   * 무엇과 닮았다는 건지 모르는 채로 10곡을 듣게 된다. 비교 상대를 먼저 한 번 들려주고 시작한다.
+   *
    * 고리도 같이 켠다 — 소리는 이웃을 도는데 지도는 딴 데 있으면 무엇을 듣는지 안 보인다.
    */
   const handlePlayAll = () => {
-    const ids = items.map((m) => m.id);
-    if (!ids.length) return;
+    const ids = [centerMusicId, ...items.map((m) => m.id)];
+    if (ids.length <= 1) return;
     startActivity("nearby", String(centerMusicId), () => {
       if (!inNearby || nearbyCenterMusicId !== centerMusicId) enterNearby(centerMusicId);
       playQueue({ kind: "nearby", centerMusicId }, ids);
