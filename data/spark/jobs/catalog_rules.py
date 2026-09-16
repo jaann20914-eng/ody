@@ -557,13 +557,17 @@ def main():
     ap.add_argument("--in", dest="input_path", required=True, help="S1·S3·S4 조인 결과 (hdfs:///...)")
     ap.add_argument("--out", dest="output_path", required=True)
     ap.add_argument("--expect-excluded", type=int, default=0, help="기대 제외 수. 0 이면 검사하지 않는다")
+    ap.add_argument("--report", help="실행 증거 json 을 쓸 로컬 경로(스펙 20 AC0)")
     args = ap.parse_args()
 
     from pyspark.sql import SparkSession
     spark = SparkSession.builder.appName("ody-catalog-rules").getOrCreate()
     try:
         report = run(spark, args.input_path, args.output_path, args.expect_excluded or None)
-        print(json.dumps(report, ensure_ascii=False))
+        text = json.dumps(report, ensure_ascii=False)
+        print(text)
+        if args.report:
+            io.open(args.report, "w", encoding="utf-8").write(text + "\n")
         if report.get("excluded_match") is False:
             raise SystemExit("제외 수 불일치: {} != {}".format(report["excluded"], report["expected_excluded"]))
     finally:

@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # 파이프라인 끝에서 DB 까지 한 번에 (스펙 18, Jira S15P21A405-385).
 #
-#   S7 spark-submit (HDFS→HDFS CSV)  →  getmerge + 헤더  →  app-node 로 scp  →  load_postgres.sh (COPY)
+#   [HDFS 입력 업로드] → [S5 규칙] → S7 CSV → getmerge+헤더 → scp → [DDL] → COPY → [지도 레이어]
 #
 # master-node(j15a405a)에서 실행한다. app-node(j15a405)에는 SSH 로 붙는다.
+# 대괄호 단계는 필요할 때만 돈다 — 이미 돼 있으면 건너뛴다.
 #
-#   bash ingest/run_db_load.sh --expect-rows 4694202 --table music_v2 --link-table music_genre_v2
+#   ODY_MUSIC_TABLE=music_v2 ODY_LINK_TABLE=music_genre_v2 #     bash ingest/run_db_load.sh --with-s5 --expect-excluded 2710303 --apply
+#
+# 사람이 할 일은 이 명령 하나다. 나머지(HDFS put, DDL, 인덱스, map_sample)는 스크립트가 한다.
 #
 # JDBC 로 바로 INSERT 하지 않는 이유는 spark/jobs/db_load_csv.py 머리말에 있다(5432 미공개 + COPY 66초).
 # 각 단계는 앞 단계가 성공해야 돈다. 중간에 실패하면 거기서 멈춘다.
@@ -22,8 +25,12 @@ MUSIC_TABLE="${ODY_MUSIC_TABLE:-music}"
 LINK_TABLE="${ODY_LINK_TABLE:-music_genre}"
 GENRE_TABLE="${ODY_GENRE_TABLE:-genre}"
 EXPECT_ROWS=""
+EXPECT_EXCLUDED=""
 SKIP_SPARK=0
+WITH_S5=0
 APPLY=0
+SAMPLE_TABLE="${ODY_SAMPLE_TABLE:-map_sample}"
+LOCAL_WORK="${ODY_WORK:-$HOME/stage/work}"      # v2_meta·v2_song_meta 가 있는 곳(master-node)
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -32,6 +39,9 @@ while [ "$#" -gt 0 ]; do
     --link-table) LINK_TABLE="$2"; shift 2 ;;
     --genre-table) GENRE_TABLE="$2"; shift 2 ;;
     --skip-spark) SKIP_SPARK=1; shift ;;          # HDFS 에 CSV 가 이미 있을 때
+    --with-s5) WITH_S5=1; shift ;;                # 규칙이 바뀌었으면 S5 부터 다시 돌린다
+    --expect-excluded) EXPECT_EXCLUDED="$2"; shift 2 ;;
+    --sample-table) SAMPLE_TABLE="$2"; shift 2 ;;
     --apply) APPLY=1; shift ;;                    # 없으면 COPY 직전에 멈춘다
     *) echo "모르는 인자: $1" >&2; exit 2 ;;
   esac
@@ -41,6 +51,40 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$HERE")"
 STAMP="$(date +%Y-%m-%d)"
 REPORT="$ROOT/output/spark_run_S7_$STAMP.json"
+
+app_psql() { ssh -i "$APP_SSH_KEY" "$APP_NODE" "docker exec -i ${ODY_PG_CONTAINER:-ody-postgres} bash -lc 'psql -tA -v ON_ERROR_STOP=1 -U \$POSTGRES_USER -d \$POSTGRES_DB -c \"$1\"'"; }
+app_psql_file() {   # 로컬 SQL 파일을 컨테이너에서 실행한다
+  local file="$1"; shift
+  scp -q -i "$APP_SSH_KEY" "$file" "$APP_NODE:$REMOTE_DIR/$(basename "$file")"
+  ssh -i "$APP_SSH_KEY" "$APP_NODE"     "docker cp $REMOTE_DIR/$(basename "$file") ${ODY_PG_CONTAINER:-ody-postgres}:/tmp/ &&      docker exec -i ${ODY_PG_CONTAINER:-ody-postgres} bash -lc 'psql -X -v ON_ERROR_STOP=1 $* -U \$POSTGRES_USER -d \$POSTGRES_DB -f /tmp/$(basename "$file")'"
+}
+
+echo "== 0. HDFS 입력 확인 — 없는 것만 올린다"
+# v2_meta·v2_song_meta 가 없으면 album·release_year·album_mbid·장르가 빈 채로 적재된다.
+for pair in "v2_meta:v2_meta.parquet" "v2_song_meta:v2_song_meta.parquet"; do
+  name="${pair%%:*}"; file="${pair##*:}"
+  if hdfs dfs -test -e "$HDFS_IN/$name" 2>/dev/null; then
+    echo "  $name 있음"
+  elif [ -f "$LOCAL_WORK/$file" ]; then
+    echo "  $name 없음 → $LOCAL_WORK/$file 업로드"
+    hdfs dfs -put -f "$LOCAL_WORK/$file" "$HDFS_IN/$name"
+  else
+    echo "!! $HDFS_IN/$name 도 $LOCAL_WORK/$file 도 없다. album·연도·장르가 빈 값으로 나간다." >&2
+    echo "   ODY_WORK 로 경로를 주거나 먼저 올려라. 그래도 진행하려면 5초 안에 Ctrl-C 하지 않으면 계속한다." >&2
+    sleep 5
+  fi
+done
+for required in catalog coords v2_feats v2_feats_pilot; do
+  hdfs dfs -test -e "$HDFS_IN/$required" || { echo "!! $HDFS_IN/$required 가 없다. S3·S5 를 먼저 돌려라." >&2; exit 1; }
+done
+
+if [ "$WITH_S5" = "1" ]; then
+  echo "== 0b. S5 카탈로그 규칙 재제출 — 규칙이 바뀌었으면 여기서 다시 판정한다"
+  S5_REPORT="$ROOT/output/spark_run_S5_$STAMP.json"
+  hdfs dfs -rm -r -f "$HDFS_IN/catalog"
+  "$SPARK" --master yarn --deploy-mode client     --num-executors 2 --executor-memory 4g --executor-cores 2 --driver-memory 2g     --name ody-S5-catalog "$ROOT/spark/jobs/catalog_rules.py"     --in "$HDFS_IN/catalog_input" --out "$HDFS_IN/catalog"     ${EXPECT_EXCLUDED:+--expect-excluded "$EXPECT_EXCLUDED"}     --report "$S5_REPORT"
+  echo "실행 증거: $S5_REPORT"
+fi
 
 if [ "$SKIP_SPARK" = "0" ]; then
   echo "== 1. S7 제출 — CSV 를 $HDFS_OUT 에 쓴다"
@@ -91,7 +135,16 @@ if [ "$APPLY" = "0" ]; then
   exit 0
 fi
 
-echo "== 4. COPY — app-node 에서 load_postgres.sh"
+echo "== 4. 테이블 확인 — 없으면 DDL 을 실행한다"
+EXISTS=$(app_psql "SELECT to_regclass('$MUSIC_TABLE') IS NOT NULL;" | tr -d '[:space:]')
+if [ "$EXISTS" != "t" ]; then
+  echo "  $MUSIC_TABLE 없음 → ingest/music_v2.sql 실행"
+  app_psql_file "$ROOT/ingest/music_v2.sql"
+else
+  echo "  $MUSIC_TABLE 있음"
+fi
+
+echo "== 5. COPY — app-node 에서 load_postgres.sh"
 LINKS=$(python3 -c "
 import json, sys
 print(json.load(open(sys.argv[1], encoding='utf-8'))['music_genre_rows'])
@@ -106,5 +159,10 @@ ssh -i "$APP_SSH_KEY" "$APP_NODE" \
    ODY_EXPECT_MUSIC=$MUSIC_ROWS ODY_EXPECT_LINKS=$LINKS \
    bash $REMOTE_DIR/load_postgres.sh $REMOTE_DIR"
 
-echo "완료. 지도 레이어는 따로다:"
-echo "  psql -v music_tbl=$MUSIC_TABLE -v sample_tbl=map_sample_v2 -v l1_idx=${MUSIC_TABLE}_l1_gist -v l2_idx=${MUSIC_TABLE}_l2_gist -f build_map_layer.sql"
+echo "== 6. 지도 레이어 — GiST 2개와 대표 트랙 테이블 (스펙 16)"
+# 이것까지 해야 첫 화면이 0.4ms 로 뜬다. 없으면 662만 행 격자 집계로 21초다.
+app_psql_file "$ROOT/ingest/build_map_layer.sql"   "-v music_tbl=$MUSIC_TABLE -v sample_tbl=$SAMPLE_TABLE -v l1_idx=${MUSIC_TABLE}_l1_gist -v l2_idx=${MUSIC_TABLE}_l2_gist"
+
+echo
+echo "완료. 적재·인덱스·지도 레이어까지 끝났다."
+echo "남은 것은 컷오버뿐이다 — BE 가 $MUSIC_TABLE 을 보게 하거나 이름을 바꾼다. 사람이 정한다."

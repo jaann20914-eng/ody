@@ -102,9 +102,24 @@ spark-submit ... --py-files ingest/build_csv.py jobs/db_load_csv.py   --catalog 
 `ingest/run_db_load.sh` 가 네 단계를 잇는다: **spark-submit → `hdfs dfs -getmerge` + 헤더 → app-node 로 scp → `load_postgres.sh`(COPY)**.
 
 ```bash
-# master-node 에서. --apply 가 없으면 CSV 전송까지만 하고 멈춘다
-ODY_MUSIC_TABLE=music_v2 ODY_LINK_TABLE=music_genre_v2   bash ingest/run_db_load.sh --expect-rows 4694202 --apply
+# master-node 에서 이 한 줄. --apply 가 없으면 CSV 전송까지만 하고 멈춘다
+ODY_MUSIC_TABLE=music_v2 ODY_LINK_TABLE=music_genre_v2 ODY_SAMPLE_TABLE=map_sample_v2   bash ingest/run_db_load.sh --with-s5 --expect-excluded 2710303 --apply
 ```
+
+스크립트가 순서대로 한다. 대괄호 단계는 필요할 때만 돈다.
+
+| 단계 | 하는 일 | 건너뛰는 조건 |
+|---|---|---|
+| 0 | `v2_meta`·`v2_song_meta` 가 HDFS 에 없으면 `ODY_WORK` 에서 `put`. `catalog`·`coords`·`v2_feats`·`v2_feats_pilot` 존재 확인 | 이미 있으면 |
+| 0b | S5 카탈로그 규칙 재제출 (`--with-s5`) | 플래그 없으면 |
+| 1 | S7 제출 → `hdfs:///ody/data/ingest_csv` | `--skip-spark` |
+| 2 | `getmerge` + 헤더 한 줄 붙이기 | — |
+| 3 | app-node 로 `scp` | — |
+| 4 | `to_regclass` 로 테이블 확인, 없으면 `ingest/music_v2.sql` 실행 | 테이블 있으면 |
+| 5 | `load_postgres.sh` — COPY·행수·id 연속성·고아 링크 검증·HNSW | `--apply` 없으면 여기서 멈춤 |
+| 6 | `build_map_layer.sql` — GiST 2개 + `map_sample_v2` | — |
+
+사람이 하는 것은 이 명령 하나와 **컷오버 결정**(BE 가 `music_v2` 를 볼지, 이름을 바꿀지)뿐이다.
 
 **JDBC 로 바로 INSERT 하지 않는다.** PostgreSQL 5432 는 host port 가 없고 `ody-internal` 도커
 네트워크에만 열려 있어(`docs/infra/SECURITY.md`) YARN executor 가 붙을 경로가 없다. 그리고 `COPY` 는
