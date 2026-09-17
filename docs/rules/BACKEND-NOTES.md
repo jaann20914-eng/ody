@@ -48,6 +48,7 @@ swagger 를 서빙하고, `backend/dev` 는 swagger 를 `/api/` 아래로 옮겼
 | B-22 | ~~지도 상주 집합이 `/api` 아래에 없어서 곡 ID 가 서로 안 맞는다~~ | **해결.** `GET /api/music/major` 가 도달 가능해져 지도·주변 탐색·경로 탐색이 **같은 출처**를 쓴다 | 프론트는 `BACKEND_ACCESS_TOKEN` 만 있으면 네 경로가 전부 실데이터로 돈다 (S15P21A405-242) | ✅ 해결 (2026-09-12 배포 확인) |
 | B-23 | **곡 검색이 18~20초 걸린다** | `GET /api/music/search?query=&page=0` 을 화면에서 태우면 응답까지 18,342ms · 20,777ms 가 걸렸다 (2026-09-12, 콘솔 로그 실측). 아주 긴 검색어(3,000자)는 60초 뒤 **504** 였다 | 검색은 유저 테스트에서 쓰는 기능이다. 이 속도면 사용자가 결과를 기다리지 않고 이탈한다. 175,569건을 세는 `totalElements` 나 `%LIKE%` 풀스캔이 원인인지 확인 필요 | 협의 전 (**필요**) |
 | B-24 | **없는 대상에 404 가 아니라 500 을 준다** | `GET /api/user/detail?email=<없는 이메일>`, `GET /api/playlist/search?email=<없는 이메일>`, `GET /api/playlist/detail?playlistId=1` 이 모두 `500 INTERNAL_SERVER_ERROR` 였다 (2026-09-12 실호출) | 프론트가 **"없음"과 "서버 장애"를 구분할 수 없다.** 없으면 404 + 도메인 에러 코드여야 사용자에게 맞는 안내를 고를 수 있다. 지금은 전부 같은 오류 화면이 된다 | 협의 전 |
+| B-25 | **재생수(`play_cnt`)가 재생 선언마다 1 증가한다** — 백엔드 반영, `backend/dev` MR 대기 (S15P21A405-422) | `POST /api/music/play` 성공 시 `UPDATE music SET play_cnt = play_cnt + 1` 을 `play_history` INSERT 와 같은 트랜잭션으로 실행한다(`MusicPlayService.play`). 그 전까지 `play_cnt` 는 662만 곡 전부 0 이었다 | 곡 상세 `playCnt`(SONG-02 재생수)가 배포 뒤부터 실제 값이 된다. 지도 `weight` 는 여전히 0 균일 — B-21 의 "weight 대체 지표" 를 `play_cnt` 로 잡을 수 있다(별도 이슈). 데이터 재적재(스펙 18)는 `play_cnt` 를 덮지 않는다 | MR 대기 |
 
 ### 실데이터 / 목 현황 (2026-09-12 실호출 확인)
 

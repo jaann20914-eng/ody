@@ -44,7 +44,7 @@ music_genre  id BIGINT PK · music_id BIGINT NOT NULL · genre_id BIGINT NOT NUL
 | `duration real`(초, 소수) | `INT` | 초 단위로 반올림한다 |
 | `bpm real` | `NUMERIC(5,1)` | 소수 1자리, 범위 밖은 NULL |
 | `genre(genre_id, name, source)` | `source` 없음 | 출처 표기를 DB 에 넣지 못한다. 지금 코드는 전부 멜론이다 |
-| — | `play_cnt`·`youtube_cnt` NOT NULL | 0 으로 채운다 |
+| — | `play_cnt`·`youtube_cnt` NOT NULL | 0 으로 채운다. **초기값일 뿐이다** — S15P21A405-422 부터 BE 가 재생 선언마다 `play_cnt` 를 +1 한다. 재적재 UPDATE 조인은 이 컬럼을 덮지 않는다 |
 | `title` 길이 제한 없음 | `VARCHAR(200) NOT NULL` | 200자로 자른다(실측 700곡) |
 | `artist` | `VARCHAR(500)` | 실측 자른 곡 0 |
 
@@ -114,7 +114,7 @@ BE 가 `music.album_mbid VARCHAR(36)` 을 2026-09-13 추가했다. COPY 컬럼 �
 ### 운영 DB 재적재 실측 (2026-09-13)
 - **TRUNCATE 불가** — BE 의 `playlist_item` 이 `music` 을 FK 로 참조한다. `load_postgres.sh` 의 `ODY_ALLOW_RELOAD=1` 경로는 **UPDATE 조인**이다: CSV 를 임시 테이블에 COPY(62초) → HNSW·GiST 드롭 → `UPDATE music … FROM music_stage WHERE id = id AND mbid = mbid` → GiST 재생성 → `VACUUM ANALYZE`. 기존 행·카운터·플레이리스트 무손상.
 - 5단계 결과: `album_filled` **6,580,215** · `release_year_filled` **6,384,141** · `album_mbid_filled` **4,567,869** · `bpm_null` **0** · `youtube_url` 0. Pink Floyd 'Time' → `The Dark Side of the Moon` / 1973 / `d6e9d69f-…`. CSV 리포트와 한 자리도 다르지 않다.
-- 재적재 전 확인: `play_cnt`/`youtube_cnt` 사용 0, BE 추가 곡 0, genre 29, links 71,285 — BE 가 쓴 데이터 없음.
+- 재적재 전 확인: `play_cnt`/`youtube_cnt` 사용 0, BE 추가 곡 0, genre 29, links 71,285 — BE 가 쓴 데이터 없음. **이 전제는 S15P21A405-422 이후 깨진다** — BE 가 재생마다 `play_cnt` 를 쓴다. UPDATE 조인은 `album·release_year·album_mbid·bpm` 만 덮으므로 값은 보존되지만, "사용 0" 은 더 이상 재적재 조건이 아니다.
 - `music_l2_gist` 가 서버에 없었다(09-11 이후 사라짐). 이번에 다시 만들어졌다. BE 가 만든 `idx_music_vec_1_to_4`·`idx_music_pc1_4` 가 따로 있다 — 정의 확인 필요.
 - 컨테이너 `/tmp/hnsw.sql` 이 이전 실행의 다른 소유자 파일로 남아 `Permission denied`. 스크립트는 이제 실행마다 새 파일명을 쓴다.
 - HNSW 재빌드 **1:09:33** (`maintenance_work_mem` 6GB, 컨테이너 8GB, 병렬 0). 2GB 로 시작한 첫 시도는 취소했다 — 09-11 의 65분 실측이 6GB 값이고 2GB 는 275만 튜플부터 디스크 경로다. 재빌드 중 BE 유사도 검색은 전체 스캔으로 동작했다.
