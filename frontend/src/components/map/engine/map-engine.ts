@@ -6,6 +6,7 @@ import { arcBetween, atArc, type Arc } from "./arc";
 import { shouldRestartFollow } from "./follow-restart";
 import { reusablePlan, type FriendPlanEntry } from "./friend-plan";
 import { wheelIntent } from "./ride-zoom";
+import { nearestLayerWith } from "./reveal-layer";
 import { acceptsAnchor } from "./stale-anchor";
 import { keptFirst, spreadOrder, type Rect } from "../render/cover-spread";
 
@@ -1944,7 +1945,7 @@ export class MapEngine {
    *
    * 한 칸 떠오르기(`ascend`)도 이 길을 쓴다. 목표가 바로 위 겹일 뿐이다.
    */
-  ascendTo(target: number) {
+  ascendTo(target: number, anchorId?: number) {
     if (this.anim || this.pending || !this.stack.length || this.follow) return;
     if (target < 0 || target >= this.layer) return;
     let p = this.stack.pop()!;
@@ -1964,8 +1965,12 @@ export class MapEngine {
     /**
      * 내 곡을 가운데 두는 건 **그 곡이 이 겹에 상주할 때만** 이다.
      * 없는 곡 좌표로 가면 그 겹에 아무것도 없는 빈 곳이라 역시 화면이 텅 빈다.
+     *
+     * `anchorId` 를 주면 그 곡이 가운데다 (S15P21A405-584) — 검색해서 고른 곡을 보러 올라갈
+     * 때다. 그때는 내 자리가 아니라 **찾던 곡**이 화면 한복판에 있어야 한다.
      */
-    const mi0 = this.myId != null ? this.index.get(this.myId) : undefined;
+    const want = anchorId ?? this.myId;
+    const mi0 = want != null ? this.index.get(want) : undefined;
     const mi = mi0 != null && p.subset[mi0] ? mi0 : undefined;
     const f = this.freeRect();
     // 내 자리가 있으면 그 곡을 가운데 두고 떠오른다. 없으면 두고 온 카메라 그대로
@@ -2094,10 +2099,18 @@ export class MapEngine {
    * targetLayer 는 "그 곡이 대표곡으로 노출되는 첫 레이어"다 (SEARCH-01).
    */
   focusSong(id: number, targetLayer?: number | null) {
-    this.centerLock = false;
-    this.centerHoldId = null;
     if (this.follow || this.anim || !this.index.has(id)) return;
     this.selectedId = id;
+    /**
+     * **찾아간 곡을 한복판에 붙들어 둔다** (S15P21A405-584).
+     *
+     * 예전에는 여기서 가운데 고정을 **껐다.** 그런데 검색 결과를 고르면 우측 상세가 같이
+     * 열려서, 목표를 잰 직후부터 보이는 영역이 좁아진다 — 한 번 잰 자리로 날아가면 도착했을
+     * 때 **패널 뒤로 190px 쯤 밀려 있다** (1280x800 에서 실측). 별을 눌렀을 때 같은 일을
+     * `viewSong` 이 이미 이렇게 막고 있다 (S15P21A405-409).
+     */
+    this.centerHoldId = id;
+    this.centerLock = true;
     const s = this.songs[this.index.get(id)!];
     if (targetLayer == null || targetLayer === this.layer) {
       this.focus(id, FOCUS.zoomMul);
@@ -2539,8 +2552,16 @@ export class MapEngine {
    */
   surfaceToSong(id: number) {
     if (this.follow || this.anim || !this.index.has(id)) return;
-    // 도착 겹(레이어 0)의 상주 집합으로 되돌린다 — 처음 받아 둔 그 집합이고, 그 겹에는 이 곡도 있다
-    const ns = this.stack[0]?.subset ?? this.subset.slice();
+    /**
+     * 도착 겹(레이어 0)의 상주 집합.
+     *
+     * **`stack[0].subset` 이 아니라 지금 다시 만든다** (S15P21A405-584). 저장해 둔 마스크는
+     * 0겹을 떠날 때의 크기라, 그 뒤에 편입된 곡(검색해서 고른 곡이 그렇다)의 인덱스가 아예
+     * 없다 — 올라와도 상주가 아니라서 **찾아온 곡이 안 보였다.**
+     *
+     * 0겹은 아는 곡을 다 품는다는 규칙이고(S15P21A405-320) `residentMask(0)` 이 그 규칙이다.
+     */
+    const ns = this.residentMask(0);
     this.stack = [];
     this.boxes = [];
     this.selectedId = id;
@@ -2555,6 +2576,45 @@ export class MapEngine {
       `${s.title} — ${LAYER_NAMES[0]}${ro(LAYER_NAMES[0])} 떠오르는 중`,
       -1,
     );
+  }
+
+  /**
+   * **찾은 곡을 화면에 꺼내 놓는다** (S15P21A405-584). 검색에서 곡을 고르면 여기로 온다.
+   *
+   * 겹은 위로 갈수록 넓다. 지금 겹에 없는 곡은 넓은 쪽으로 되짚어야 나오는데, 예전에는 그
+   * 길이 0겹으로 한 번에 뛰는 것뿐이었다 — 한 칸만 올라가면 되는 곡인데 파고들어 온 경로를
+   * 통째로 버렸다. 그래서 **올라가다 처음 만나는 겹에서 멈춘다.**
+   *
+   * @returns 무엇을 했는지. `"none"` 이면 화면이 안 움직였다는 뜻이라 부른 쪽이 안내를 띄운다
+   */
+  revealSong(id: number): "here" | "layer" | "top" | "none" {
+    if (this.follow || this.anim || !this.index.has(id)) return "none";
+    // 지금 겹에 있으면 그냥 확대하면 된다. 겹을 옮길 이유가 없다
+    if (this.isAlive(id)) {
+      this.focusSong(id);
+      return "here";
+    }
+    const i = this.index.get(id)!;
+    const up = nearestLayerWith(this.stack, i);
+    if (up != null) {
+      this.selectedId = id;
+      this.ascendTo(up, id);
+      return "layer";
+    }
+    /**
+     * 어느 겹에도 없다. **이미 최상위면 겹을 안 옮기고 그 자리에서 띄운다** — 0겹은 아는 곡을
+     * 다 품으므로(S15P21A405-320) 상주로 켜 주면 바로 별이 된다. 올라갈 데가 없는데 모프를
+     * 태우면 화면만 한 번 출렁이고 결과는 같다.
+     */
+    if (this.layer === 0) {
+      this.subset[i] = 1;
+      this.alpha[i] = 1;
+      this.rebuildAliveIdx();
+      this.focusSong(id);
+      return "top";
+    }
+    this.surfaceToSong(id);
+    return "top";
   }
 
   /**

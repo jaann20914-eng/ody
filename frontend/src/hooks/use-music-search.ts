@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { SEARCH_DEBOUNCE_MS } from "@/constants";
 import { flattenSearch, useMusicSearchQuery } from "@/hooks/queries/use-music-search-query";
 import { useSearchAnalytics } from "@/hooks/use-search-analytics";
-import { useMapStore } from "@/stores/use-map-store";
+import { useRevealMusic } from "@/hooks/use-reveal-music";
 import { usePanelStore } from "@/stores/use-panel-store";
 import { useUnplayableStore } from "@/stores/use-unplayable-store";
 import type { MusicSearchResult, SearchCondition } from "@/types";
@@ -76,7 +76,7 @@ export function useMusicSearch({ visible, source }: { visible: boolean; source: 
     pages: query.data?.pages.length ?? 0,
     source,
   });
-  const focusMusic = useMapStore((s) => s.focusMusic);
+  const revealMusic = useRevealMusic();
   const openSong = usePanelStore((s) => s.openSong);
 
   const reset = () => {
@@ -86,14 +86,18 @@ export function useMusicSearch({ visible, source }: { visible: boolean; source: 
   };
 
   /**
-   * 고른 곡을 지도에 띄우고 상세를 연다.
-   * 이 겹에 있으면 확대해 가고, 없으면 고스트별로 띄운다 — 레이어를 자동으로 옮기지 않는다
-   * (SEARCH-01, MAP-12).
+   * 고른 곡을 지도에 띄우고 상세를 연다 (SEARCH-01 · MAP-12).
+   *
+   * **겹을 옮겨서라도 찾아 간다** (S15P21A405-584). 지금 겹에 있으면 확대하고, 없으면 위로
+   * 올라가며 그 곡이 상주하는 가장 가까운 겹으로 간다. 예전에는 옮기지 않아서, 검색으로 찾는
+   * 곡이 대개 이 겹 밖인 탓에 **지도가 통 안 움직였다.**
+   *
+   * 기다리지 않는다 — 상세는 지금 열고, 지도는 좌표가 도착하는 대로 따라온다.
    */
   const select = (r: MusicSearchResult) => {
     analytics.select(r.id, results.findIndex((item) => item.id === r.id) + 1);
     openSong(r.id);
-    focusMusic(r.id);
+    void revealMusic(r.id);
   };
 
   /** 입력값을 조건으로 굳힌다. 남은 입력은 비우고 포커스는 유지해 다음 조건을 바로 받는다 */

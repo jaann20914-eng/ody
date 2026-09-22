@@ -112,14 +112,17 @@ interface MapState extends EngineSnapshot {
   /** 목록까지 비운다 (경로 지우기) */
   clearConstellation: () => void;
   /**
-   * 검색 결과를 골랐을 때 (SEARCH-01).
-   * 이 겹에 있으면 그 곡으로 확대하고, 없으면 고스트별로 띄운다 (MAP-12) — 레이어를 자동으로 옮기지 않는다.
+   * 그 곡을 화면에 꺼내 놓는다 (SEARCH-01 · MAP-12, S15P21A405-584).
+   *
+   * 지금 겹에 있으면 확대하고, 없으면 **위로 올라가며 그 곡이 상주하는 가장 가까운 겹**을 찾아
+   * 그리로 간다. 어느 겹에도 없으면 최상위에서 그 자리에 띄운다. 검색 결과와 상세의
+   * `그 자리로 가기` 가 같은 길을 쓴다 — 두 곳이 다르게 움직일 이유가 없다.
+   *
+   * **엔진이 모르는 곡은 먼저 편입해야 한다** (`useRevealMusic`). 여기서는 좌표를 못 받아 온다.
    */
   focusMusic: (musicId: number) => void;
   /** 고스트별을 끈다 (배너의 닫기) */
   dismissGhost: () => void;
-  /** 고스트별의 곡이 있는 곳으로 간다 — 레이어 0으로 떠오른 뒤 그 곡을 확대 (MAP-12) */
-  surfaceToMusic: (musicId: number) => void;
   /** 내 위치로 가기. 못 갔으면 이유를 돌려준다 (UI 가 안내를 띄운다) */
   goHome: () => GoHomeResult;
   /** 다음 레이어로 파고들기 (게이트가 열려 있을 때만 동작) */
@@ -232,17 +235,21 @@ export const useMapStore = create<MapState>()(
       focusMusic: (musicId) => {
         const engine = getMapEngine();
         set({ selectedMusicId: musicId }, false, "focusMusic");
-        // 이 겹에 있으면 확대, 없으면 "범위 밖에 있다"고 치고 고스트별로 (MAP-12)
-        if (engine?.isAlive(musicId)) engine.focusSong(musicId);
-        else engine?.setGhost(musicId);
+        /**
+         * 겹을 옮겨서라도 찾아 보여 준다 (S15P21A405-584). 예전에는 지금 겹에 없으면 그냥
+         * 고스트별만 띄웠는데, 검색으로 찾는 곡은 대개 이 겹 밖이라 **지도가 통 안 움직였다.**
+         *
+         * 못 움직인 경우에만 고스트로 떨어진다 — 따라가는 중이거나 겹 전환 연출 중이다.
+         * 그때는 방향만이라도 남기는 편이 아무것도 안 하는 것보다 낫다.
+         */
+        if (!engine) return;
+        if (engine.revealSong(musicId) === "none") engine.setGhost(musicId);
+        // 찾아갔으면 앞서 띄운 고스트는 걷는다 — 안 그러면 다른 곡을 가리키는 배너가 남는다
+        else engine.clearGhost();
       },
       dismissGhost: () => {
         getMapEngine()?.clearGhost();
         set({ ghostMusicId: null }, false, "dismissGhost");
-      },
-      surfaceToMusic: (musicId) => {
-        set({ selectedMusicId: musicId }, false, "surfaceToMusic");
-        getMapEngine()?.surfaceToSong(musicId);
       },
       /**
        * 재생으로 내 위치가 정해졌던 겹·화면으로 돌아간다.

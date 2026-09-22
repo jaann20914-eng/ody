@@ -9,7 +9,7 @@ import { isConstellationOpen, useMapStore } from "@/stores/use-map-store";
  */
 export default function GhostBanner() {
   const ghostMusicId = useMapStore((s) => s.ghostMusicId);
-  const surfaceToMusic = useMapStore((s) => s.surfaceToMusic);
+  const focusMusic = useMapStore((s) => s.focusMusic);
   const dismissGhost = useMapStore((s) => s.dismissGhost);
   const nearbyOpen = useMapStore((s) => s.viewMode === "nearby");
   const constellationOpen = useMapStore(isConstellationOpen);
@@ -30,10 +30,10 @@ export default function GhostBanner() {
       </span>
       <button
         type="button"
-        onClick={() => surfaceToMusic(ghostMusicId)}
+        onClick={() => focusMusic(ghostMusicId)}
         className="rounded-pill bg-white/[.09] px-2.5 py-[5px] text-[11.5px] text-ink transition-colors hover:bg-white/[.16]"
       >
-        이 별로 이동
+        그 자리로 가기
       </button>
       <button
         type="button"
