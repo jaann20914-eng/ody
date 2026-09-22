@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.ssafy.backend.music.mapper.UnplayablePurgeMapper">
+
+	<!--
+		재생 불가 곡 정기 삭제 (S15P21A405-534).
+
+		대상 조건은 music.is_unplayable 하나뿐이다. video_id 는 보지 않는다 — 판정의 정본이
+		그 플래그로 옮겨갔고(S15P21A405-454), 전환 전 행에는 'none' 이 남아 있어 조건을 두 벌로
+		두면 어긋난다. 미조회 곡(is_unplayable=false, video_id NULL)은 약 464만 곡이고
+		"아직 묻지 않았다" 는 뜻이라 대상이 아니다.
+	-->
+
+	<!--
+		실행권 잡기. 못 잡으면 다른 인스턴스가 돌고 있는 것이다.
+
+		⚠️ 왜 락이 필요한가 — Blue-Green 배포 창.
+		   backend/deploy.sh 는 새 컨테이너를 띄우고 health check 를 통과한 뒤 nginx 를 전환한다.
+		   구 슬롯 제거는 롤백 경로에만 있어서, 정상 배포에서도 nginx 전환까지 backend-blue 와
+		   backend-green 이 동시에 살아 있다. @Scheduled 는 인스턴스마다 뜨므로 그 창에서
+		   삭제 배치가 두 번 실행될 수 있다. 비가역 삭제라 그냥 둘 수 없다.
+
+		   애플리케이션 락(synchronized·AtomicBoolean)은 인스턴스 안에서만 유효해 무용하다.
+		   두 슬롯이 같은 DB 를 보므로 락은 DB 에 있어야 한다.
+
+		⚠️ xact 변형을 쓴다 — 커밋·롤백에 자동 해제된다.
+		   pg_try_advisory_lock(세션 락)은 커넥션이 풀로 돌아가도 해제되지 않는다. 풀 커넥션은
+		   오래 살기 때문에 한 번 잡은 락이 다음 실행들을 영구히 막을 수 있다. 이 배치는 실행
+		   전체가 한 트랜잭션이므로(spec FR-004) xact 락이 수명과 정확히 맞는다.
+
+		   키 534 는 Jira 이슈 번호다. 임의 값이지만 애플리케이션 안에서 유일해야 한다 —
+		   현재 이 저장소에서 advisory lock 을 쓰는 곳은 여기 하나뿐이다.
+	-->
+	<select id="tryLock" resultType="boolean">
+		SELECT pg_try_advisory_xact_lock(534)
+	</select>
+
+	<!--
+		삭제 대상 곡 수. 상한 검사용이며 세기 전에는 아무것도 지우지 않는다(spec FR-005).
+
+		is_unplayable 에 인덱스가 없어 전수 스캔이다. 464만 행 스캔이 약 95ms 로 측정돼 있고
+		주 1회 실행이라 인덱스를 만들지 않았다 — 인덱스를 붙이면 판정 기록 경로(사용자 응답
+		경로)에 쓰기 비용이 상시로 붙는다. 대상 규모가 크게 늘면 그때 다시 잰다.
+	-->
+	<select id="countTargets" resultType="int">
+		SELECT count(*) FROM music WHERE is_unplayable
+	</select>
+
+	<!--
+		참조 기록 삭제 6문. 전부 "대상 곡을 가리키는 행만" 지운다.
+
+		⚠️ 문장마다 is_unplayable 조건이 있어야 한다. 하나라도 빠지면 그 표가 통째로 비고,
+		   music 쪽에서 빠지면 464만 곡이 대상이 된다. UnplayablePurgeMapperSqlTests 가
+		   모든 삭제문에 이 조건이 있는지 검사한다.
+
+		서비스가 이 순서로 호출한다: 자식 6표 → music. 지금은 music 을 참조하는 FK 가 0개라
+		순서가 DB 로 강제되지 않지만, FK 가 music 으로 정리되면 이 순서만 성립한다.
+
+		2026-09-22 운영 실측 기준 걸리는 행 —
+		  map_sample 117 · music_report 12 · play_history 8 · music_discovery 7
+		  playlist_item 0 · explore_feedback 0   (합계 144)
+	-->
+	<delete id="deleteMapSample">
+		DELETE FROM map_sample s
+		 USING music m
+		 WHERE m.id = s.music_id AND m.is_unplayable
+	</delete>
+
+	<delete id="deleteMusicReport">
+		DELETE FROM music_report r
+		 USING music m
+		 WHERE m.id = r.music_id AND m.is_unplayable
+	</delete>
+
+	<delete id="deleteMusicDiscovery">
+		DELETE FROM music_discovery d
+		 USING music m
+		 WHERE m.id = d.music_id AND m.is_unplayable
+	</delete>
+
+	<delete id="deletePlayHistory">
+		DELETE FROM play_history h
+		 USING music m
+		 WHERE m.id = h.music_id AND m.is_unplayable
+	</delete>
+
+	<delete id="deletePlaylistItem">
+		DELETE FROM playlist_item p
+		 USING music m
+		 WHERE m.id = p.music_id AND m.is_unplayable
+	</delete>
+
+	<!--
+		탐색 피드백은 곡을 가리키는 칼럼이 넷이다 — music_id, anchor_music_id,
+		target_music_id, prev_music_id. 넷 중 하나라도 대상 곡을 가리키면 그 행을 지운다.
+		일부만 처리하면 NOT NULL 인 anchor_music_id·music_id 가 끊긴 참조로 남는다.
+	-->
+	<delete id="deleteExploreFeedback">
+		DELETE FROM explore_feedback f
+		 WHERE EXISTS (
+		       SELECT 1 FROM music m
+		        WHERE m.is_unplayable
+		          AND m.id IN (f.music_id, f.anchor_music_id, f.target_music_id, f.prev_music_id))
+	</delete>
+
+	<!--
+		곡 자체. 참조 기록을 모두 지운 뒤 마지막에 호출한다.
+		이 한 문장이 이 기능에서 가장 위험하다 — 조건이 빠지면 카탈로그가 사라진다.
+	-->
+	<delete id="deleteMusic">
+		DELETE FROM music WHERE is_unplayable
+	</delete>
+</mapper>

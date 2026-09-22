@@ -47,6 +47,22 @@ ody:
     length-min-s: 30
     length-max-s: 1200
     far-endpoint-dist: 10.7    # 끝점 거리가 넘으면 먼 여정 (D3, 004)
+  purge:
+    unplayable:
+      # 재생 불가 판정 곡 정기 삭제 (S15P21A405-534).
+      #
+      # cron 을 쓴다 — 다른 스케줄러들처럼 fixedDelay 로 두면 실행 시점이 기동 시각에 따라
+      # 흘러가서 "대표곡 재생성 직전" 을 맞출 수 없다(spec FR-007). 재생성이 자동 주기로
+      # 바뀌면(D-Schedule) 이 값을 그 직전 시각으로 옮긴다.
+      #
+      # 하한은 1일이다. 외부 판정 서비스가 재생 불가 판정을 1일만 보관해서(data/videoid/lookup.py)
+      # 그보다 짧게 돌리면 지운 곡을 다음 조회에서 다시 판정한다.
+      cron: "0 0 4 * * SUN"
+      zone: Asia/Seoul
+      # 한 실행의 대상이 이 수를 넘으면 아무것도 지우지 않고 멈춘다(spec FR-005).
+      # 삭제는 비가역이고, 판정을 채우는 별도 작업이 대량으로 돌면 대상이 갑자기 커진다.
+      # 2026-09-22 실측 대상은 700곡이라 14배 여유다.
+      max-targets: 10000
 
 spring:
   datasource:
@@ -140,6 +156,13 @@ ody:
   profile-image:
     dir: ${java.io.tmpdir}/ody-profile-images-test
     base-url: http://localhost:8080/api/user/images
+  purge:
+    unplayable:
+      # 테스트에서는 절대 돌지 않게 한다 — 2월 31일은 오지 않는다.
+      # 삭제 배치가 테스트 중에 뜨면 실제로 지우려 든다.
+      cron: "0 0 0 31 2 *"
+      zone: Asia/Seoul
+      max-targets: 10000
 
 app:
   cors:
