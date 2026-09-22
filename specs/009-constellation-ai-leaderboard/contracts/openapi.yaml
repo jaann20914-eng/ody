@@ -1,0 +1,306 @@
+openapi: 3.1.0
+info:
+  title: ODY Constellation AI Leaderboard API
+  version: 0.1.0-draft
+  description: 플레이리스트 별자리 작품 제출, AI 평가, 공개 조회, 주간 좋아요 계약
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+paths:
+  /api/constellations/entries:
+    post:
+      summary: 내 플레이리스트를 별자리 작품으로 제출
+      operationId: submitConstellationEntry
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [playlistId]
+              properties:
+                playlistId: { type: integer, format: int64, minimum: 1 }
+      responses:
+        '202':
+          description: 새 작품과 평가 요청 접수
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EntryMutationEnvelope' }
+        '200':
+          description: 동일 스냅샷 작품이 이미 존재하여 기존 상태 반환
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EntryMutationEnvelope' }
+        '400': { $ref: '#/components/responses/InvalidInput' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/DailyLimit' }
+    get:
+      summary: 현재 주간 별자리 리더보드 조회
+      operationId: getConstellationLeaderboard
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: SUCCESS 작품 중 공개 계정 작품만 현재 주 좋아요 수 내림차순으로 반환
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EntryPageEnvelope' }
+  /api/constellations/entries/mine:
+    get:
+      summary: 내 제출 작품과 평가 상태 조회
+      operationId: getMyConstellationEntries
+      parameters:
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        '200':
+          description: 상태와 관계없이 내 작품 반환
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EntryPageEnvelope' }
+  /api/constellations/entries/{entryId}:
+    get:
+      summary: 공개 작품 상세 조회
+      operationId: getConstellationEntry
+      parameters:
+        - $ref: '#/components/parameters/EntryId'
+      responses:
+        '200':
+          description: 제출 당시 곡 순서와 별자리 좌표 포함
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EntryDetailEnvelope' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      summary: 내 작품 삭제
+      operationId: deleteConstellationEntry
+      parameters:
+        - $ref: '#/components/parameters/EntryId'
+      responses:
+        '200':
+          description: 삭제 완료
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EmptySuccessEnvelope' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/constellations/entries/{entryId}/retry:
+    post:
+      summary: 실패하거나 lease가 만료된 내 작품 평가 재시도
+      operationId: retryConstellationEvaluation
+      parameters:
+        - $ref: '#/components/parameters/EntryId'
+      responses:
+        '202':
+          description: 재평가 접수
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EntryMutationEnvelope' }
+        '409':
+          description: 진행 중이거나 이미 성공한 작품
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '429': { $ref: '#/components/responses/DailyLimit' }
+  /api/constellations/entries/{entryId}/like:
+    post:
+      summary: 현재 주의 작품 좋아요 목표 상태 설정
+      operationId: setConstellationEntryLike
+      parameters:
+        - $ref: '#/components/parameters/EntryId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [liked]
+              properties:
+                liked: { type: boolean }
+      responses:
+        '200':
+          description: 변경 후 이번 주 상태와 집계
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LikeEnvelope' }
+        '404': { $ref: '#/components/responses/NotFound' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    EntryId:
+      name: entryId
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+  responses:
+    InvalidInput:
+      description: INVALID_INPUT
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: FORBIDDEN
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    NotFound:
+      description: PLAYLIST_NOT_FOUND 또는 CONSTELLATION_ENTRY_NOT_FOUND
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    DailyLimit:
+      description: CONSTELLATION_EVALUATION_DAILY_LIMIT
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  schemas:
+    EntryStatus:
+      type: string
+      enum: [PENDING, SUCCESS, FAILED]
+    Point:
+      type: object
+      additionalProperties: false
+      required: [musicId, position, x, y]
+      properties:
+        musicId: { type: integer, format: int64 }
+        position: { type: integer, minimum: 0, maximum: 29 }
+        x: { type: number, minimum: -1, maximum: 1 }
+        y: { type: number, minimum: -1, maximum: 1 }
+    Track:
+      type: object
+      additionalProperties: false
+      required: [musicId, position, title]
+      properties:
+        musicId: { type: integer, format: int64 }
+        position: { type: integer, minimum: 0, maximum: 29 }
+        title: { type: string }
+        artist: { type: [string, 'null'] }
+        duration: { type: [integer, 'null'], minimum: 0 }
+        youtubeUrl: { type: [string, 'null'] }
+        videoId: { type: [string, 'null'] }
+    Evaluation:
+      type: object
+      required: [status, evaluationVersion]
+      properties:
+        status: { $ref: '#/components/schemas/EntryStatus' }
+        score: { type: [integer, 'null'], minimum: 0, maximum: 100 }
+        reason: { type: [string, 'null'], maxLength: 160 }
+        evaluationVersion: { type: string }
+        failureCode: { type: [string, 'null'] }
+        evaluatedAt: { type: [string, 'null'], format: date-time }
+        retryAvailableAt: { type: [string, 'null'], format: date-time }
+    EntrySummary:
+      type: object
+      required: [entryId, playlistName, ownerNickname, points, evaluation, weeklyLikeCount, isLiked, createdAt]
+      properties:
+        entryId: { type: integer, format: int64 }
+        playlistName: { type: string }
+        ownerNickname: { type: [string, 'null'] }
+        points:
+          type: array
+          minItems: 2
+          maxItems: 30
+          items: { $ref: '#/components/schemas/Point' }
+        evaluation: { $ref: '#/components/schemas/Evaluation' }
+        weeklyLikeCount: { type: integer, minimum: 0 }
+        isLiked: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    EntryDetail:
+      allOf:
+        - $ref: '#/components/schemas/EntrySummary'
+        - type: object
+          required: [tracks]
+          properties:
+            tracks:
+              type: array
+              minItems: 2
+              maxItems: 30
+              items: { $ref: '#/components/schemas/Track' }
+    EntryMutation:
+      type: object
+      required: [entryId, status, created, dailyAttemptsRemaining]
+      properties:
+        entryId: { type: integer, format: int64 }
+        status: { $ref: '#/components/schemas/EntryStatus' }
+        created: { type: boolean }
+        dailyAttemptsRemaining: { type: integer, minimum: 0, maximum: 3 }
+    LikeResult:
+      type: object
+      required: [entryId, weekStart, liked, weeklyLikeCount]
+      properties:
+        entryId: { type: integer, format: int64 }
+        weekStart: { type: string, format: date }
+        liked: { type: boolean }
+        weeklyLikeCount: { type: integer, minimum: 0 }
+    Page:
+      type: object
+      required: [content, page, size, hasNext, weekStart]
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/EntrySummary' }
+        page: { type: integer, minimum: 0 }
+        size: { type: integer, minimum: 1, maximum: 50 }
+        hasNext: { type: boolean }
+        weekStart: { type: string, format: date }
+    EntryMutationEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/EntryMutation' }
+    EntryPageEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/Page' }
+    EntryDetailEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/EntryDetail' }
+    LikeEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/LikeResult' }
+    EmptySuccessEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/SuccessEnvelope'
+        - type: object
+          properties:
+            data: { type: 'null' }
+    SuccessEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { const: true }
+        data: {}
+        error: { type: 'null' }
+    ErrorEnvelope:
+      type: object
+      required: [success, data, error]
+      properties:
+        success: { const: false }
+        data: { type: 'null' }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details:
+              type: object
+              additionalProperties: true

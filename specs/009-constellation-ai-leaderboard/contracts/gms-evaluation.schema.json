@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ody.local/contracts/constellation-cat-evaluation.json",
+  "title": "ConstellationCatEvaluation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["score", "reason"],
+  "properties": {
+    "score": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "별자리 선과 점의 전체 윤곽이 고양이로 보이는 정도"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "description": "점수의 시각적 근거를 설명하는 한국어 한 문장"
+    }
+  }
+}
+
