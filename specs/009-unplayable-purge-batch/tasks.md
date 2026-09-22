@@ -25,7 +25,7 @@ description: "Task list for 재생 불가 곡 정기 삭제"
 
 **Purpose**: 주기와 상한을 코드 밖으로 뺀다. 둘 다 운영에서 조정될 값이다
 
-- [X] T001 `application.yml` 에 배치 설정 블록 추가 — `ody.purge.unplayable.cron`(기본 일요일 04:00 `0 0 4 * * SUN`, zone `Asia/Seoul`)과 `ody.purge.unplayable.max-targets`(기본 10000), `backend/src/main/resources/application.yml`
+- [X] T001 `application.yml` 에 배치 설정 블록 추가 — `ody.purge.unplayable.cron`(기본 일요일 04:00 `0 0 4 * * SUN`, zone `Asia/Seoul`)과 `ody.purge.unplayable.max-targets`(기본 100000 — 10000 에서 상향, 주당 증가분 15,000 보다 작아 첫 실행부터 걸렸다), `backend/src/main/resources/application.yml`
 - [X] T002 test 프로파일에서 배치가 돌지 않도록 cron 을 비활성값으로 둔다 — 테스트가 실제 삭제를 시도하면 안 된다, `backend/src/main/resources/application.yml` (test 프로파일 블록)
 
 **⚠️ cron 을 쓰는 이유**: 기존 스케줄러는 `fixedDelayString` 이지만, 이 배치는 **대표곡 재생성 직전 시각**에 붙어야 한다(FR-007). 고정 지연은 기동 시각에 따라 실행 시점이 흘러가서 "직전"을 맞출 수 없다.
