@@ -11,6 +11,9 @@
 #   sudo install -m 0755 ops/schedule/map-layer-refresh.sh /usr/local/bin/ody-map-layer-refresh
 #   sudo install -m 0644 ops/schedule/ody-map-layer.cron /etc/cron.d/ody-map-layer
 #
+# cron 을 다시 읽힐 필요는 없다 — /etc/cron.d 의 mtime 을 매분 확인해 알아서 반영한다.
+# (systemctl reload cron 은 애초에 지원되지 않는다: "Job type reload is not applicable")
+#
 # build_map_layer.sql 이 바뀌면 위 세 번째 줄을 다시 실행한다. 운영 클론은 backend/jenkins 를
 # 보고 있어 data/ 가 없고, 클론의 origin 에는 자격 증명이 없어 fetch 도 되지 않는다
 # (2026-09-22 확인 — 그래서 저장소에서 직접 꺼내 쓰는 대신 설치본을 둔다).
