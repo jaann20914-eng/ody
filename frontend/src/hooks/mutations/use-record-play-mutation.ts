@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { API_ENDPOINTS, QUERY_KEYS } from "@/constants";
 import { sendJoinNow } from "@/hooks/use-presence-join";
+import { useMapStore } from "@/stores/use-map-store";
 import { ApiError } from "@/lib/api";
 import type { PlayRequest, PlayResponse } from "@/types";
 
@@ -48,8 +49,20 @@ export function useRecordPlayMutation() {
      * 남이 튼 것은 여전히 안 보인다 — 내가 안 누르면 무효화할 계기가 없다. 소켓이 필요한 일이고
      * 곡 상세의 재생수에 그만한 값어치가 있는지는 별개 판단이다.
      */
-    onSuccess: (_, input) => {
+    onSuccess: (res, input) => {
       void qc.invalidateQueries({ queryKey: QUERY_KEYS.music.detail(input.musicId) });
+      /**
+       * **이 응답이 내 자리의 정답이다** (S15P21A405-579).
+       *
+       * 여태 내 자리를 갱신하는 통로는 소켓의 `PRESENCE_JOINED` 하나였는데, 그 요청은 바로 위에서
+       * 보듯 **이 POST 보다 먼저** 나간다. 서버는 아직 재생을 모르니 "너는 이미 여기 서 있다" 며
+       * **직전 곡**을 돌려주고, 그래서 `myMusicId` 가 구조적으로 한 곡씩 뒤처졌다 — 주변 사람
+       * 거리 계산, 레이더 한가운데 내 헬멧, 새로고침 복원이 전부 한 곡 뒤를 봤다.
+       *
+       * 늦게 오는 join 답보다 이쪽이 최신이라 순서 문제도 같이 사라진다. 늦은 답을 거르는
+       * 장치(S15P21A405-565)는 그대로 쓴다 — 그 사이 다른 곡을 틀었으면 이 응답도 낡은 것이다.
+       */
+      useMapStore.getState().setMyMusicId(res.musicId);
     },
   });
 }

@@ -2283,6 +2283,15 @@ export class MapEngine {
 
   setMy(id: number | null) {
     if (id == null || !this.index.has(id)) return;
+    /**
+     * **이미 그 곡으로 날아가는 중이면 비행이 끝까지 한다** (S15P21A405-579).
+     *
+     * 재생 선언의 답이 "너는 이제 이 곡에 서 있다" 고 알려 주는데, 그 답은 보통 비행이 끝나기
+     * 한참 전에 온다. 여기서 자리를 박아 버리면 **1.5초짜리 비행이 시작하자마자 잘려** 표식이
+     * 순간이동한다. `travelTo` 가 이미 `playingId`·`home` 을 그 곡으로 바꿔 뒀고 도착하면
+     * `myId` 까지 맞추므로, 여기서 할 일이 남아 있지 않다.
+     */
+    if (this.travelToId === id) return;
     this.myId = id;
     this.playingId = id;
     this.home = { musicId: id, boxes: [...this.boxes] };
