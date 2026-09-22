@@ -115,7 +115,7 @@ description: "Task list for 재생 불가 곡 정기 삭제"
 - [X] T022 `UnplayablePurgeScheduler` 추가 — `@Scheduled(cron = "${ody.purge.unplayable.cron}", zone = "${ody.purge.unplayable.zone}")` 로 서비스를 호출. 예외를 잡아 로그만 남기고 스케줄러를 죽이지 않는다(기존 `PresenceCleanupScheduler` 방식), `backend/src/main/java/com/ssafy/backend/music/purge/UnplayablePurgeScheduler.java`
 - [X] T023 `./gradlew test` 통과 확인
 - [X] T024 `./gradlew build` 통과 확인
-- [ ] T025 커밋 및 MR 작성 (target `backend/dev`, 제목에 `[S15P21A405-534]`)
+- [X] T025 커밋 및 MR 작성 (target `backend/dev`, 제목에 `[S15P21A405-534]`)
 
 ---
 
@@ -124,7 +124,7 @@ description: "Task list for 재생 불가 곡 정기 삭제"
 **⚠️ 아래가 끝나기 전에는 스케줄을 켜지 않는다.** 코드는 배포해도 되지만 cron 이 돌면 실제로 지워진다
 
 - [ ] T026 **[BLOCKED]** D-Gone 합의 — 삭제된 곡을 클라이언트가 참조할 때의 동작. FE 회신 대기(노션 물음, BE2 는 FE 해석안 권고). 지금 계약으로는 프론트가 "아직 안 찾아봄"으로 읽어 영원히 재시도한다
-- [ ] T027 D-Schedule 처리 — 대표곡 재생성을 자동 주기로 바꾸고(BE2 직접), 그 직전 시각으로 T001 의 cron 을 맞춘다. 노션 ⚪ 통보 발행됨
+- [ ] T027 D-Schedule 처리 — 대표곡 재생성을 **월요일 04:00 KST** 자동 주기로 바꾼다(BE2 직접, S15P21A405-561 별도 브랜치·MR). T001 의 cron 은 그 1시간 전인 `0 0 3 * * MON` 으로 이미 옮겼다. 남은 것은 561 의 cron 설치뿐이다
 - [ ] T028 운영 리허설 — quickstart §3. 사전 계측(기대 `700 | 117 | 12 | 8 | 7`) → 수동 1회 실행 → 표별 건수 일치 확인 → 끊긴 참조 0건 확인. **운영 쓰기는 사람이 실행한다**
 - [ ] T029 대표곡 재생성 실행 후 검증 — 스크립트 끝 검증 질의의 `orphan_rows`·`unplayable_rows`·`over_kmax_cells` 가 전부 0 (quickstart §3-3)
 - [ ] T030 중복 실행 가드 확인 — 배포 직후 두 슬롯 로그에서 `[Purge]` 요약이 한 번만 남는지 (quickstart §4)

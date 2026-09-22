@@ -134,7 +134,7 @@ map_sample → music_report → music_discovery → play_history
 
 `@Scheduled(cron = "${ody.purge.unplayable.cron}", zone = "${ody.purge.unplayable.zone}")`. 기본값은 일요일 04:00 이고 test 프로파일에서는 오지 않는 날짜(2월 31일)로 막는다.
 
-**기존 스케줄러는 `fixedDelayString` 인데 왜 cron 인가**: 고정 지연은 실행 시점이 기동 시각에 따라 흘러가서 "대표곡 재생성 직전"(FR-007)을 맞출 수 없다. 재생성이 자동화되면(D-Schedule) 이 cron 을 그 직전 시각으로 옮긴다. 하한 1일은 명세 FR-008 이 정한다.
+**기존 스케줄러는 `fixedDelayString` 인데 왜 cron 인가**: 고정 지연은 실행 시점이 기동 시각에 따라 흘러가서 "대표곡 재생성 직전"(FR-007)을 맞출 수 없다. 재생성을 월요일 04:00 KST 로 자동화했으므로(D-Schedule, S15P21A405-561) 이 cron 은 그 1시간 전인 월요일 03:00 KST 다. 하한 1일은 명세 FR-008 이 정한다.
 
 ### 6. DDL 없음
 
@@ -177,4 +177,4 @@ map_sample → music_report → music_discovery → play_history
 코드가 완성돼도 아래 둘이 정해지기 전에는 **스케줄을 켜지 않는다.**
 
 1. **D-Gone** — 삭제된 곡을 클라이언트가 참조할 때의 응답. FE 회신 대기(노션 물음, BE2 권고안 댓글 첨부). 지금 계약으로는 프론트가 "아직 안 찾아봄"으로 읽어 영원히 재시도한다
-2. **D-Schedule** — 대표곡 재생성 자동 주기. BE2 가 직접 처리(노션 통보 발행). 이것이 정해지면 배치 시각을 그 앞에 붙인다
+2. ~~**D-Schedule**~~ — 해소. 대표곡 재생성을 월요일 04:00 KST 로 정했고(S15P21A405-561) 배치는 그 1시간 전인 월요일 03:00 KST 다. 561 의 cron 설치만 남았다
