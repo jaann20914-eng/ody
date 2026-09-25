@@ -13,7 +13,15 @@ import ViewModeCrumb from "./view-mode-crumb";
  */
 export default function Brand() {
   return (
-    <div className="pointer-events-none absolute top-hud-t left-[18px] z-20 flex flex-col gap-[14px] max-tablet:left-gutter-sm" data-hud>
+    <div
+      /*
+        뒤에 반투명 검정 판 (S15P21A405-651). 별·성운이 밝은 자리에서 로고와 레이어 글씨가 묻혔다.
+        `before` 로 깔고 안쪽으로 넣지 않는 이유: 지도 엔진이 `[data-hud]` 의 rect 를 재서 그만큼 비우는데
+        (`map-view.tsx` setObstacles) 패딩을 주면 그 상자가 커져 지도가 더 물러난다. 의사 요소는 rect 에 안 잡힌다.
+      */
+      className="pointer-events-none absolute top-hud-t left-[18px] z-20 flex flex-col gap-[14px] before:absolute before:-inset-x-3 before:-inset-y-2.5 before:-z-10 before:rounded-[18px] before:bg-black/45 before:backdrop-blur-[6px] before:content-[''] max-tablet:left-gutter-sm"
+      data-hud
+    >
       {/*
         `self-start` 는 좁은 화면에서만 건다 (S15P21A405-417). 이 줄은 `flex-col` 의 자식이라
         **아래 레이어 자취만큼 가로로 늘어난다** — 워드마크를 감춰 보이는 건 마크 26px 뿐인데
