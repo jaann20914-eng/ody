@@ -557,7 +557,8 @@ export class MapEngine {
     if (sameMask(this.anim?.subset ?? this.subset, ns)) return;
     // 전환 중이면 목적지만 바꿔 끼운다 — 다시 시작하면 전환이 두 번 보인다 (S15P21A405-284)
     if (this.anim) {
-      this.retarget(this.fitCam(layer, ns, this.fitAnchor(ns, layer)), ns);
+      // 파고드는 중이면 출발 때와 같은 기준(내 곡 중심 / 구름 중심)으로 목적지를 다시 잡는다 (S15P21A405-670)
+      this.retarget(layer > 0 ? this.drillCam(layer, ns) : this.fitCam(layer, ns, this.fitAnchor(ns, layer)), ns);
       return;
     }
     // 전환이 끝난 뒤 도착한 응답: 같은 자리에서 집합만 교차 페이드한다. 다이빙을 다시 하지 않는다
@@ -1972,7 +1973,48 @@ export class MapEngine {
       ns = this.residentMask(nl);
       for (let i = 0; i < this.N; i++) if (!this.subset[i]) ns[i] = 0;
     }
-    this.morph(nl, this.fitCam(nl, ns, this.fitAnchor(ns, nl)), ns, big);
+    this.startDrillMorph(nl, ns, big);
+  }
+
+  /**
+   * 파고들기 출발 — `this.boxes` 가 도착 겹의 누적 범위로 잡힌 뒤에 부른다.
+   *
+   * **가운데 고정도 여기서 정한다** (S15P21A405-670). 재생하면 `centerLock` 이 켜져 매 프레임 내 곡을 가운데로
+   * 끌어당기는데, 파고들기는 그걸 안 풀었다 — 휠로 파고들면 `wheel` 이 풀어 주지만 게이트 버튼(`descend`)은
+   * 아니라서, 내 곡이 없는 갈래로 들어가도 도착하자마자 카메라가 내 곡 좌표로 미끄러졌다. 내 곡이 이 갈래에
+   * 있으면 붙들고, 아니면 풀어 구름 한가운데에 머문다. 별을 눌러 붙든 곡(`centerHoldId`)은 그대로 둔다.
+   */
+  private startDrillMorph(nl: number, ns: Uint8Array<ArrayBufferLike>, big: string) {
+    if (this.centerHoldId == null) this.centerLock = this.mineInDrill(nl, ns);
+    this.morph(nl, this.drillCam(nl, ns), ns, big);
+  }
+
+  /** 내 곡이 파고드는 겹의 범위(그 갈래) 안에 있는가 — 카메라·가운데 고정이 같이 본다 */
+  private mineInDrill(layer: number, mask: Uint8Array<ArrayBufferLike>): boolean {
+    const mine = this.myId;
+    const mi = mine != null ? this.index.get(mine) : undefined;
+    return mi != null && !!mask[mi] && this.inBranch(mine, layer, this.boxes);
+  }
+
+  /**
+   * 파고든 겹의 카메라 (S15P21A405-670).
+   *
+   * **내 곡이 그 범위(그 갈래) 안에 있으면 내 곡이 한가운데**, 아니면 구름 한가운데(`fitCam`) 다. 지도 앱처럼
+   * 내가 있는 동네로 들어가면 나를 중심으로 보이고, 남의 동네면 그 동네 전체를 본다. 배율은 두 경우 다
+   * 구름이 들어오는 배율(`fitBox`) 이라 내 곡이 가장자리면 반대편이 조금 잘린다 — "내 곡 중심" 이 우선이다.
+   *
+   * "안에 있다" 는 좌표만이 아니라 **재생한 갈래**로 본다 (`inBranch`) — 다른 갈래의 넓은 사각형이 좌표를
+   * 품는다고 내 곡 중심으로 가면 왼쪽에서 튼 곡이 오른쪽 갈래 한가운데 "둥" 하고 뜬다.
+   * `this.boxes` 는 도착 겹의 누적 범위여야 한다 — 부르는 자리 둘(출발·전환 중 갈아끼우기) 다 그렇다.
+   */
+  private drillCam(layer: number, mask: Uint8Array<ArrayBufferLike>): MapCamera {
+    if (!this.mineInDrill(layer, mask)) return this.fitCam(layer, mask, this.fitAnchor(mask, layer));
+    const dx = layer * 2;
+    const dy = dx + 1;
+    const { s } = this.fitBox(dx, dy, mask);
+    const f = this.freeRect();
+    const pc = this.songs[this.index.get(this.myId!)!].pc;
+    return this.saneCam({ cx: pc[dx] - (f.cx - this.W / 2) / s, cy: pc[dy] + (f.cy - this.H / 2) / s, s });
   }
 
   /** 응답으로 받은 곡들을 상주 마스크로. 처음 보는 곡은 편입하고, 고정 곡은 남긴다 */

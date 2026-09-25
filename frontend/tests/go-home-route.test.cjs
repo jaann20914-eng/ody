@@ -27,7 +27,7 @@ function drill(e, box) {
   e.boxes = [...e.boxes, box];
   const nl = e.layer + 1;
   const ns = e.maskForBoxes(e.boxes, nl);
-  e.morph(nl, e.fitCam(nl, ns, e.fitAnchor(ns, nl)), ns, "drill");
+  e.startDrillMorph(nl, ns, "drill");
 }
 
 function scenario() {
@@ -161,4 +161,22 @@ test("지도가 좌표를 모르는 곡이어도 버튼은 살아 있고, 좌표
   t = settle(e, t);
   assert.equal(e.myId, STRANGER);
   assert.equal(e.playingElsewhere(), false, "좌표가 들어오면 내 자리다");
+});
+
+test("파고들기 카메라: 내 곡이 그 갈래 안이면 내 곡 중심, 아니면 구름 중심", () => {
+  const { e, t } = scenario();
+  // 오른쪽 갈래 2겹에 있다 (좌표상 내 곡을 품는 넓은 사각형) — 내 갈래가 아니니 구름 중심
+  const box = e.fitBox(2, 3, e.subset);
+  const f = e.freeRect();
+  assert.ok(Math.abs(e.cam.cx - (box.cx - (f.cx - e.W / 2) / box.s)) < 1e-6, "구름 한가운데");
+  // 최상단으로 올라가 내 갈래(왼쪽)로 파고든다 → 내 곡이 한가운데
+  e.ascendTo(0);
+  let now = settle(e, t);
+  drill(e, LEFT);
+  now = settle(e, now);
+  const mine = e.songs[e.index.get(MINE)];
+  const b2 = e.fitBox(2, 3, e.subset);
+  assert.ok(Math.abs(e.cam.cx - (mine.pc[2] - (f.cx - e.W / 2) / b2.s)) < 1e-6, "내 곡이 화면 한가운데 (x)");
+  assert.ok(Math.abs(e.cam.cy - (mine.pc[3] + (f.cy - e.H / 2) / b2.s)) < 1e-6, "내 곡이 화면 한가운데 (y)");
+  assert.ok(Math.abs(e.cam.s - b2.s) < 1e-6, "배율은 구름이 들어오는 배율 그대로");
 });
