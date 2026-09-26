@@ -25,4 +25,24 @@ class TasteFallbackRendererTests {
                 .extracting(narrative -> narrative.findingId())
                 .isEqualTo("pc1-high");
     }
+
+    /**
+     * 뚜렷한 축이 없을 때의 문장. 다른 유형의 틀에 끼우면 "…경향 음악을 즐기는", "…경향을 고르게 듣는"
+     * 처럼 깨졌다(2026-09-26 운영) [S15P21A405-634].
+     */
+    @Test
+    void balancedReport_readsAsNaturalKorean() {
+        TasteFinding balanced = new TasteFinding(
+                "balanced", "BALANCED", null, "CENTER", 0, "근거", "여러 특성을 고르게 듣는 경향");
+
+        TasteFallbackRenderer.RenderedReport report = renderer.render("STANDARD", List.of(balanced));
+
+        assertThat(report.summary()).isEqualTo("여러 특성을 고르게 듣는 경향이 보여요.");
+        assertThat(report.narratives()).singleElement().satisfies(narrative -> {
+            assertThat(narrative.findingId()).isEqualTo("balanced");
+            assertThat(narrative.text()).isEqualTo("어느 한쪽으로 뚜렷하게 치우친 축 없이 고르게 퍼져 있어요.");
+        });
+        assertThat(report.summary() + report.narratives().get(0).text())
+                .doesNotContain("경향 음악", "경향을 고르게");
+    }
 }

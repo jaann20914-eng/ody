@@ -39,7 +39,7 @@ public class GmsTasteClient {
 
             각 narrative 는 finding 하나를 설명하며 그 finding 의 axisPhrase 를 그대로 포함해야 합니다.
             type 이 CONSISTENT_BIAS 면 그쪽으로 꾸준히, BIAS 면 그쪽으로 기울었지만 폭도 함께,
-            DIVERSE 면 양 끝을 폭넓게 듣는다는 뜻입니다.
+            DIVERSE 면 양 끝을 폭넓게 듣는다는 뜻입니다. BALANCED 면 어느 축에서도 뚜렷하게 치우치지 않았다는 뜻입니다.
 
             표본이 적다는 안내는 화면이 배지로 따로 합니다. 문장에 "잠정", "아직" 같은 단서를 붙이지 마세요.
             narratives 는 findingId 와 정확히 대응해야 합니다.
