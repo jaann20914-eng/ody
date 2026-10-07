@@ -1,4 +1,4 @@
-import { CONSTELLATION, DEMO_PIN, DRILL, FOCUS, FOLLOW, FRIEND_MARKER, FRIEND_SPREAD, GHOST, HOLD, HOP_LINK, HUD_OCCLUSION, ME_FLIGHT, ME_OFFSCREEN, LAYER_COUNT, LAYER_NAMES, FRIEND_MOVE_EPS, MAP_FRIENDS_MAX, OCCLUSION_EASE, OVERLAY_ZOOM, PAN_LIMIT, PROBE, PROBE_LABEL, REPRESENTATIVE_GRID_PX, STAR_VIEW, WHEEL_ZOOM } from "@/constants";
+import { CONSTELLATION, DRILL, FOCUS, FOLLOW, FRIEND_MARKER, FRIEND_SPREAD, GHOST, HOLD, HOP_LINK, HUD_OCCLUSION, ME_FLIGHT, ME_OFFSCREEN, LAYER_COUNT, LAYER_NAMES, FRIEND_MOVE_EPS, MAP_FRIENDS_MAX, OCCLUSION_EASE, OVERLAY_ZOOM, PAN_LIMIT, PROBE, PROBE_LABEL, REPRESENTATIVE_GRID_PX, STAR_VIEW, WHEEL_ZOOM } from "@/constants";
 import { BREAKPOINTS } from "@/constants/design-tokens";
 import type { EngineSnapshot } from "@/stores/use-map-store";
 import type { ConstellationPoint, CrowdCell, LayerBox, MapCamera, MapPoint, NearbyUser } from "@/types";
@@ -408,23 +408,6 @@ export class MapEngine {
   private expandedStack: { email: string; since: number } | null = null;
   /** 이 레이어의 대표곡 (커버) */
   repIds = new Set<number>();
-  /**
-   * **시연 곡** (S15P21A405-717, `constants/demo-pins`). 모든 겹에서 상주로 남고 깊이가 최전면(`DEMO_PIN.z`)이며,
-   * `drawCovers` 가 개수·간격 규칙 밖에서 늘 커버로 그린다. 좌표는 `useDemoPins` 가 `adopt` 로 먼저 넣어 준다.
-   */
-  demoIds = new Set<number>();
-  /** 시연 곡이 보이기 시작하는 겹 (S15P21A405-726). 없으면 0 — 최상단부터 */
-  private demoMinLayer = new Map<number, number>();
-
-  /**
-   * 시연 곡 `i` 가 `layer` 겹의 `boxes` 갈래에서 보이는가 (S15P21A405-726).
-   * ① 그 곡의 겹 이상이어야 한다 — 최상단에서 감추고 파고들어야 보이는 곡이 있다.
-   * ② 파고든 사각형 안이어야 한다 — 예전엔 어느 겹에서든 남겨서 다른 갈래로 들어가도 떠 있었다.
-   */
-  private demoVisible(i: number, layer: number, boxes: readonly LayerBox[] = this.boxes) {
-    if ((this.demoMinLayer.get(this.songs[i].musicId) ?? 0) > layer) return false;
-    return insideBoxes(this.songs[i].pc, boxes, layer);
-  }
   private repLayer = -1;
   /** 레이어 전환 시 커버·프로필 페이드. 모프 중 0으로, 새 레이어 데이터가 오면 1로 */
   coverAlpha = 0;
@@ -529,7 +512,7 @@ export class MapEngine {
     // 깊이는 별 크기 등급에서 나온다 — 큰 별이 가깝다(z>0). 크기와 같은 해시라 새로고침해도 같은 하늘이고,
     // 화면을 끌면 큰 별은 빨리, 작은 별은 천천히 지나가 겹겹의 원근으로 읽힌다 (S15P21A405-609)
     this.z = growF(this.z, this.N, keep);
-    for (let i = keep; i < this.N; i++) this.z[i] = this.demoIds.has(songs[i].musicId) ? DEMO_PIN.z : (starMag(songs[i]) - 0.5) * 2;
+    for (let i = keep; i < this.N; i++) this.z[i] = (starMag(songs[i]) - 0.5) * 2;
     this.pos = growF(this.pos, this.N * 2, keep * 2);
     this.from = growF(this.from, this.N * 2, keep * 2);
     this.to = growF(this.to, this.N * 2, keep * 2);
@@ -748,11 +731,6 @@ export class MapEngine {
   pointOf(musicId: number): MapPoint | null {
     const i = this.index.get(musicId);
     return i == null ? null : this.songs[i];
-  }
-
-  /** 곡 id 의 버퍼 인덱스. 그리기 쪽이 `pos`·`depthScale` 을 짚을 때 쓴다 (S15P21A405-717) */
-  indexOf(musicId: number): number | undefined {
-    return this.index.get(musicId);
   }
 
   /** 이 레이어의 대표곡 ID (앨범 커버로 띄우는 곡). 레이어마다 다르다 */
@@ -1012,15 +990,13 @@ export class MapEngine {
      * 레이어 0 의 `residentMask` 는 `ghostOnly` 와 무관하게 전부 1 이다. 그래서 여기서만 켠다.
      * 파고든 겹에서는 **진짜로 이 겹 밖의 곡**이라 0 으로 둔다.
      */
-    let resident = false;
-    for (let i = keep; i < this.N; i++) {
-      // 시연 곡은 자기 겹·자기 갈래에서만 상주다 (S15P21A405-717·726) — `setDemoIds` 가 먼저 불렸을 때의 길
-      if (this.demoIds.has(this.songs[i].musicId) ? !this.demoVisible(i, this.layer) : this.layer !== 0) continue;
-      this.subset[i] = 1;
-      this.alpha[i] = 1;
-      resident = true;
+    if (this.layer === 0) {
+      for (let i = keep; i < this.N; i++) {
+        this.subset[i] = 1;
+        this.alpha[i] = 1;
+      }
+      this.rebuildAliveIdx();
     }
-    if (resident) this.rebuildAliveIdx();
     this.project();
   }
 
@@ -2222,8 +2198,6 @@ export class MapEngine {
       // 임시 집합: 지금 겹 곡을 그대로 데려간다 (확인용 고스트곡은 레이어 0 아래로 따라오지 않는다)
       ns = this.residentMask(nl);
       for (let i = 0; i < this.N; i++) if (!this.subset[i]) ns[i] = 0;
-      // 최상단에서 감춰 둔 시연 곡은 지금 겹 상주가 아니라 위에서 빠졌다 — 도착 겹에서 보이면 데려간다 (S15P21A405-726)
-      this.keepDemo(ns, nl);
     }
     this.morph(nl, this.fitCam(nl, ns, this.fitAnchor(ns, nl)), ns, big);
   }
@@ -2236,7 +2210,6 @@ export class MapEngine {
     for (const s of songs) ns[this.index.get(s.musicId)!] = 1;
     this.keepPinned(ns, layer);
     this.keepMine(ns, layer);
-    this.keepDemo(ns, layer);
     return ns;
   }
 
@@ -2918,50 +2891,6 @@ export class MapEngine {
   }
 
   /**
-   * 시연 곡을 마스크에 맞춘다 (S15P21A405-717·726) — 보이는 겹·갈래면 서버 top-k 에 빠졌어도 넣고, 아니면 서버가
-   * 담아 왔어도 뺀다(최상단에서 감춘 곡이 일반 별로라도 뜨면 안 된다). 좌표가 아직 없는(편입 전) 곡은 건너뛴다
-   */
-  private keepDemo(mask: Uint8Array, layer: number, boxes: readonly LayerBox[] = this.boxes) {
-    for (const id of this.demoIds) {
-      const i = this.index.get(id);
-      if (i != null) mask[i] = this.demoVisible(i, layer, boxes) ? 1 : 0;
-    }
-  }
-
-  /**
-   * 시연 곡을 정한다 (S15P21A405-717·726). 좌표는 이미 `adopt` 로 들어와 있어야 한다 — 없는 곡은 id 만 기억해 두고
-   * 나중에 편입될 때 `allocate` 가 깊이를 맞춘다. 지금 겹·갈래에서 보이는 곡만 상주에 넣고(`demoVisible`) 깊이를
-   * 최전면으로 못 박는다. 전환 중이면 도착할 겹 기준으로 도착 집합에도 넣는다 — 안 그러면 전환이 끝나는 순간 사라진다.
-   * `minLayer` 는 곡별로 보이기 시작하는 겹 (`DemoSong.minLayer`).
-   */
-  setDemoIds(ids: Iterable<number>, minLayer: ReadonlyMap<number, number> = new Map()) {
-    this.demoIds = new Set(ids);
-    this.demoMinLayer = new Map(minLayer);
-    let changed = false;
-    for (const id of this.demoIds) {
-      const i = this.index.get(id);
-      if (i == null) continue;
-      this.z[i] = DEMO_PIN.z;
-      // 보이면 넣고, 감출 겹이면 이미 상주(최상단은 전곡 상주)라도 뺀다
-      const show = this.demoVisible(i, this.layer) ? 1 : 0;
-      if (this.subset[i] !== show) {
-        this.subset[i] = show;
-        this.alpha[i] = show;
-        changed = true;
-      }
-      if (this.anim) {
-        const to = this.demoVisible(i, this.anim.layer) ? 1 : 0;
-        if (this.anim.subset[i] !== to) {
-          this.anim.subset[i] = to;
-          this.aTo[i] = to;
-        }
-      }
-    }
-    if (changed) this.rebuildAliveIdx();
-    this.project();
-  }
-
-  /**
    * "내 위치로 가기" 로 도착한 자리에 '나'를 앉힌다.
    *
    * 명시적으로 누른 버튼이므로, 그 곡이 이 겹 상주 집합에 없더라도 그 한 곡만 끼워 넣고
@@ -3012,8 +2941,6 @@ export class MapEngine {
         }
       }
     }
-    // 시연 곡은 갈래 안·자기 겹일 때만 (S15P21A405-726)
-    this.keepDemo(m, upTo, boxes);
     return m;
   }
 
@@ -3960,7 +3887,6 @@ export class MapEngine {
   private residentMask(layer = this.layer) {
     const m = new Uint8Array(this.N);
     for (let i = 0; i < this.N; i++) m[i] = this.songs[i].ghostOnly && layer > 0 ? 0 : 1;
-    this.keepDemo(m, layer);
     return m;
   }
 
