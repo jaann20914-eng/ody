@@ -126,9 +126,15 @@ https://github.com/user-attachments/assets/4029a488-8acf-450e-903e-1aa1922914c3
 - 탐색하며 마음에 드는 곡을 플레이리스트에 담습니다.
 - 담은 곡들은 목록에 그치지 않고 **지도 위에 선으로 이어** 보여 줍니다. 곡들이 한곳에 모여 있는지, 넓게 퍼져 있는지로 내 취향의 모양을 볼 수 있습니다.
 
-| 모여 있는 취향 | 넓게 퍼진 취향 |
-| :-: | :-: |
-| <img src="docs/assets/readme/플레이리스트_모인취향.png" alt="모여 있는 취향의 플레이리스트" width="420"> | <img src="docs/assets/readme/플레이리스트_퍼진취향.png" alt="넓게 퍼진 취향의 플레이리스트" width="420"> |
+<p align="center">
+  <img src="docs/assets/readme/플레이리스트_모인취향.png" alt="모여 있는 취향의 플레이리스트" width="760"><br>
+  <sub>모여 있는 취향</sub>
+</p>
+
+<p align="center">
+  <img src="docs/assets/readme/플레이리스트_퍼진취향.png" alt="넓게 퍼진 취향의 플레이리스트" width="760"><br>
+  <sub>넓게 퍼진 취향</sub>
+</p>
 
 <br>
 
