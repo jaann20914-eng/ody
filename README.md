@@ -25,8 +25,8 @@
 <br>
 
 ### 홍보 영상
+https://github.com/user-attachments/assets/4029a488-8acf-450e-903e-1aa1922914c3
 
-https://github.com/user-attachments/assets/86989022-a847-4836-a745-2be2a948c25e
 
 <br>
 
