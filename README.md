@@ -1,3 +1,7 @@
+<div align="center">
+
+<img src="docs/assets/readme/ody로고.png" alt="ODY 로고" width="160">
+
 # ODY
 
 **소리의 성질로 그린 음악 지도**
@@ -6,12 +10,6 @@
 내 위치에서 가고 싶은 곳까지 직접 탐색하는 음악 탐색 서비스
 
 <img src="docs/assets/readme/ody메인화면.png" alt="ODY 대표 화면" width="860">
-
-
-<div align="center">
-
-<img src="docs/assets/readme/ody로고.png" alt="ODY 로고" width="160">
-
 
 </div>
 
@@ -23,6 +21,12 @@
 
 사용자는 지도 위에서 지금 듣는 곡을 기준으로 **내 위치**를 확인하고, 장르에서 세부 음향 특성까지 단계적으로 파고들며 음악을 찾습니다.<br>
 두 곡 사이를 잇는 **여정**을 만들고, 플레이리스트를 **별자리**로 그려 보고, 같은 공간을 탐색 중인 다른 사용자를 **실시간으로 따라가며** 새로운 음악을 발견할 수 있습니다.
+
+<br>
+
+### 홍보 영상
+
+https://github.com/user-attachments/assets/86989022-a847-4836-a745-2be2a948c25e
 
 <br>
 
