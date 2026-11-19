@@ -1,9 +1,3 @@
-https://github.com/user-attachments/assets/86989022-a847-4836-a745-2be2a948c25e
-
-<div align="center">
-
-<img src="docs/assets/readme/ody로고.png" alt="ODY 로고" width="160">
-
 # ODY
 
 **소리의 성질로 그린 음악 지도**
@@ -12,6 +6,12 @@ https://github.com/user-attachments/assets/86989022-a847-4836-a745-2be2a948c25e
 내 위치에서 가고 싶은 곳까지 직접 탐색하는 음악 탐색 서비스
 
 <img src="docs/assets/readme/ody메인화면.png" alt="ODY 대표 화면" width="860">
+
+
+<div align="center">
+
+<img src="docs/assets/readme/ody로고.png" alt="ODY 로고" width="160">
+
 
 </div>
 
