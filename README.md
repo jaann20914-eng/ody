@@ -1,3 +1,5 @@
+https://github.com/user-attachments/assets/86989022-a847-4836-a745-2be2a948c25e
+
 <div align="center">
 
 <img src="docs/assets/readme/ody로고.png" alt="ODY 로고" width="160">
