@@ -15,7 +15,7 @@
 
 <br>
 
-## 0. 담당 파트 — 실시간 백엔드
+## 0. 담당 파트 — 기획·PM, 실시간 백엔드
 
 > 같은 음악 공간을 탐색하는 사용자들이 **서로를 실시간으로 보고, 따라갈 수 있게** 하는 서버를 맡았습니다.<br>
 > Spring WebSocket(STOMP) · Redis · Lua
@@ -382,7 +382,7 @@ https://github.com/user-attachments/assets/4029a488-8acf-450e-903e-1aa1922914c3
 | 이름 | 역할 |
 | :-: | :-: |
 | 정재영 | Infra · Data |
-| 박지원 | Backend (실시간) |
+| 박지원 | 기획 · PM · Backend (실시간) |
 | 김효정 | Backend |
 | 박준서 | Backend |
 | 윤주하 | Frontend |
