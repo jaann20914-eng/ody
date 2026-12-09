@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -65,6 +67,8 @@ import com.ssafy.backend.realtime.service.music.MusicLocationService;
 import com.ssafy.backend.realtime.service.play.MusicPlayService;
 import com.ssafy.backend.realtime.service.user.UserDisplayService;
 import com.ssafy.backend.realtime.service.viewport.ViewportDeltaService;
+import com.ssafy.backend.user.UserVisibilityChanged;
+import com.ssafy.backend.user.mapper.UserMapper;
 
 /** 따라가기 시작이 무엇을 어떤 순서로 하는지 검증한다. */
 @ExtendWith(MockitoExtension.class)
@@ -90,7 +94,66 @@ class RideServiceTests {
 	@Mock ViewportDeltaService viewportDeltaService;
 	@Mock NearbyChangeService nearbyChangeService;
 	@Mock UserDisplayService userDisplayService;
+	@Mock UserMapper userMapper;
 	@InjectMocks RideService service;
+
+	@BeforeEach
+	void captainIsPublicByDefault() {
+		// 공개 확인을 다루지 않는 기존 시나리오는 인솔자가 공개라고 둔다
+		lenient().when(userMapper.findIsPublic(CAPTAIN)).thenReturn(true);
+	}
+
+	@Test
+	@DisplayName("인솔자가 비공개면 등록 전에 거부한다")
+	void privateCaptainIsRejectedBeforeMount() {
+		when(presenceRedisRepository.snapshot(RIDER)).thenReturn(standingAt(20999L, 1));
+		when(userMapper.findIsPublic(CAPTAIN)).thenReturn(false);
+
+		assertThatThrownBy(() -> service.mount(RIDER, CAPTAIN))
+				.isInstanceOfSatisfying(CustomException.class,
+						e -> assertThat(e.getErrorCode()).isEqualTo(RealtimeErrorCode.RIDE_CAPTAIN_PRIVATE));
+
+		// 선단 등록(Lua)까지 가지 않는다 — 비공개 인솔자에게 붙는 순간이 아예 없다
+		verifyNoInteractions(rideRedisRepository, musicPlayService);
+	}
+
+	@Test
+	@DisplayName("인솔자 계정을 찾을 수 없으면 공개로 보지 않는다")
+	void unknownCaptainIsTreatedAsPrivate() {
+		when(presenceRedisRepository.snapshot(RIDER)).thenReturn(standingAt(20999L, 1));
+		when(userMapper.findIsPublic(CAPTAIN)).thenReturn(null);
+
+		assertThatThrownBy(() -> service.mount(RIDER, CAPTAIN))
+				.isInstanceOfSatisfying(CustomException.class,
+						e -> assertThat(e.getErrorCode()).isEqualTo(RealtimeErrorCode.RIDE_CAPTAIN_PRIVATE));
+		verifyNoInteractions(rideRedisRepository);
+	}
+
+	@Test
+	@DisplayName("인솔자가 비공개로 바꾸면 선단을 푼다 — 따라오던 사람은 CAPTAIN_ENDED 로 바로 내린다")
+	void captainGoingPrivateDisbands() {
+		when(rideRedisRepository.disband(CAPTAIN)).thenReturn(new DisbandResult(
+				true, MUSIC, LAYER, 7, 5,
+				List.of(RIDER), List.of(RIDER), List.of(CAPTAIN)));
+		when(musicLocationService.findLocation(MUSIC)).thenReturn(Optional.of(location));
+		when(musicPositionCalculator.calculate(location, LAYER)).thenReturn(placement);
+
+		new RideVisibilityListener(service).onVisibilityChanged(new UserVisibilityChanged(CAPTAIN, false));
+
+		ArgumentCaptor<Object> payload = ArgumentCaptor.forClass(Object.class);
+		verify(realtimeMessageService).sendToUser(eq(RIDER), anyString(),
+				eq(RealtimeMessageType.RIDE_ENDED), payload.capture());
+		// 재연결을 기다리는 CAPTAIN_LEFT 가 아니라 바로 내리는 CAPTAIN_ENDED 여야 한다
+		assertThat(((RideEndedPayload) payload.getValue()).reason()).isEqualTo(RideEndReason.CAPTAIN_ENDED);
+	}
+
+	@Test
+	@DisplayName("공개로 바꾸는 것은 따라가기에 손대지 않는다")
+	void goingPublicLeavesRideAlone() {
+		new RideVisibilityListener(service).onVisibilityChanged(new UserVisibilityChanged(CAPTAIN, true));
+
+		verifyNoInteractions(rideRedisRepository);
+	}
 
 	private final double[] location = location();
 	private final Placement placement = new Placement(2, 3, 4, 0.2, 0.7, 7, 5);

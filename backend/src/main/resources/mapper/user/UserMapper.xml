@@ -89,4 +89,9 @@
 		LIMIT 1
 	</select>
 
+	<!-- 따라가기 시작 시 인솔자가 공개인지 확인 -->
+	<select id="findIsPublic" resultType="java.lang.Boolean">
+		SELECT is_public FROM "user" WHERE email = #{email}
+	</select>
+
 </mapper>

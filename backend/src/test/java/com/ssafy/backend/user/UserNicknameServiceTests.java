@@ -33,7 +33,7 @@ class UserNicknameServiceTests {
 	private final UserMapper userMapper = mock(UserMapper.class);
 	private final AuthMapper authMapper = mock(AuthMapper.class);
 	private final UserService userService = new UserService(userMapper, authMapper, mock(FollowService.class), new OfflineOnlyStatusService(),
-			mock(MusicDetailReader.class));
+			mock(MusicDetailReader.class), event -> { });
 
 	private static UserProfileRow row(String nickname) {
 		UserProfileRow row = new UserProfileRow();

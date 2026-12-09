@@ -1,5 +1,6 @@
 package com.ssafy.backend.user.service;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import com.ssafy.backend.auth.mapper.AuthMapper;
@@ -12,6 +13,7 @@ import com.ssafy.backend.music.detail.MusicDetailReader;
 import com.ssafy.backend.music.dto.MusicDetail;
 import com.ssafy.backend.presence.OnlineStatusService;
 import com.ssafy.backend.user.NicknamePolicy;
+import com.ssafy.backend.user.UserVisibilityChanged;
 import com.ssafy.backend.user.dto.NicknameUpdateRequest;
 import com.ssafy.backend.user.dto.NicknameUpdateResponse;
 import com.ssafy.backend.user.dto.PublicVisibilityUpdateRequest;
@@ -33,6 +35,7 @@ public class UserService {
 	private final FollowService followService;
 	private final OnlineStatusService onlineStatusService; // 접속 여부는 소켓이 안다
 	private final MusicDetailReader musicDetailReader;
+	private final ApplicationEventPublisher eventPublisher; // 공개 설정 변경을 실시간 모듈에 알림
 
 	/**
 	 * 사용자 상세 조회 (정본 §2.1). 본인 조회도 이 API(email == 토큰 주체 → isMe:true).
@@ -142,6 +145,9 @@ public class UserService {
 
 		userMapper.updateIsPublic(email, isPublic);
 		log.info("[User] 공개 설정 변경 완료 email={} isPublic={}", email, isPublic);
+		// 비공개로 바뀐 인솔자를 계속 따라가게 두면 숨은 사람의 위치·재생이 따라가는 사람에게 계속 흘러간다.
+		// 실시간 모듈이 받아 선단을 푼다 (realtime 프로필이 꺼져 있으면 받는 쪽이 없어 아무 일도 없다).
+		eventPublisher.publishEvent(new UserVisibilityChanged(email, isPublic));
 		return new PublicVisibilityUpdateResponse(isPublic);
 	}
 }

@@ -34,6 +34,8 @@ export type ImplementedErrorCode =
    */
   /** 409 — 따라갈 사람이 곡 위에 없다 */
   | "RIDE_CAPTAIN_INACTIVE"
+  /** 403 — 따라갈 사람이 비공개다 */
+  | "RIDE_CAPTAIN_PRIVATE"
   /** 400 — 자기 자신을 골랐다 */
   | "RIDE_SELF"
   /** 409 — 이미 누군가를 따라가는 중이다. 갈아타려면 먼저 내려야 한다 */

@@ -32,6 +32,7 @@ import com.ssafy.backend.realtime.repository.redis.RideRedisRepository;
 import com.ssafy.backend.realtime.service.music.MusicLocationService;
 import com.ssafy.backend.realtime.service.play.MusicPlayService;
 import com.ssafy.backend.realtime.service.presence.PresenceService;
+import com.ssafy.backend.user.mapper.UserMapper;
 import com.ssafy.backend.realtime.service.ride.RideService;
 import com.ssafy.backend.realtime.service.user.UserDisplayService;
 
@@ -72,6 +73,7 @@ abstract class RealtimeScenarioSupport {
 	@MockitoBean protected MusicLocationService musicLocationService;
 	@MockitoBean protected UserDisplayService userDisplayService;
 	@MockitoBean protected RealtimeMessageService realtimeMessageService;
+	@MockitoBean protected UserMapper userMapper; // 인솔자 공개 여부 (따라가기 시작 시 확인)
 
 	private final Set<String> emails = new LinkedHashSet<>();
 	private final Map<String, Long> lastPlayed = new HashMap<>();
@@ -94,6 +96,8 @@ abstract class RealtimeScenarioSupport {
 			}
 			return found;
 		});
+		// 시나리오의 계정은 모두 공개로 둔다. 비공개 거부는 RideServiceTests 가 맡는다.
+		lenient().when(userMapper.findIsPublic(anyString())).thenReturn(true);
 		lenient().when(userDisplayService.find(anyString()))
 				.thenAnswer(call -> new UserDisplay(call.getArgument(0), null));
 		// 새 탭으로 다시 들어올 때 서버가 확인하는 마지막 재생 기록이다.
