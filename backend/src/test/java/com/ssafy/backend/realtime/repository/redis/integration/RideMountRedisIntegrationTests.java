@@ -235,6 +235,60 @@ class RideMountRedisIntegrationTests {
 		assertThat(repository.riders(loser)).isEmpty();
 	}
 
+	/**
+	 * 정원이 한 자리 남았을 때 여러 명이 동시에 타면 정확히 한 명만 탄다.
+	 *
+	 * 정원 확인(SCARD)과 등록(SADD)이 갈라져 있으면 여럿이 같은 "한 자리 남음"을 보고 모두 들어가
+	 * 정원을 넘는다. ride-mount.lua 는 확인과 등록을 한 스크립트에서 하므로 Redis 가 하나씩 실행한다.
+	 * 정원 20을 실제 값 그대로 쓰고, 19명을 먼저 태운 뒤 30명을 동시에 출발시킨다. 10번 반복한다.
+	 */
+	@Test
+	@DisplayName("마지막 한 자리에 여럿이 동시에 타면 한 명만 탄다")
+	void lastSeatGoesToExactlyOne() throws Exception {
+		int contenders = 30;
+		for (int round = 0; round < 10; round++) {
+			String captain = user();
+			placeOnMusic(captain, 3L, 10877L, 2);
+			for (int i = 0; i < MAX_RIDERS - 1; i++) {
+				String rider = user();
+				connect(rider, 5L);
+				assertThat(repository.mount(rider, captain, 5L, MAX_RIDERS).status()).isEqualTo(MountStatus.OK);
+			}
+
+			List<String> late = new java.util.ArrayList<>();
+			for (int i = 0; i < contenders; i++) {
+				String rider = user();
+				connect(rider, 5L);
+				late.add(rider);
+			}
+
+			CyclicBarrier startTogether = new CyclicBarrier(contenders);
+			ExecutorService pool = Executors.newFixedThreadPool(contenders);
+			try {
+				List<Future<MountStatus>> futures = new java.util.ArrayList<>();
+				for (String rider : late) {
+					futures.add(pool.submit(mountTask(startTogether, rider, captain)));
+				}
+				long ok = 0;
+				long full = 0;
+				for (Future<MountStatus> f : futures) {
+					MountStatus status = f.get();
+					if (status == MountStatus.OK) ok++;
+					if (status == MountStatus.FULL) full++;
+				}
+
+				assertThat(ok).as("round %d 성공 수", round).isEqualTo(1);
+				assertThat(full).as("round %d 정원 초과 거부 수", round).isEqualTo(contenders - 1);
+			} finally {
+				pool.shutdownNow();
+			}
+
+			assertThat(repository.riderCount(captain)).isEqualTo(MAX_RIDERS);
+			// 거부된 사람에게는 등록이 남지 않는다
+			assertThat(late.stream().filter(r -> captain.equals(captainOf(r))).count()).isEqualTo(1);
+		}
+	}
+
 	private Callable<MountStatus> mountTask(CyclicBarrier barrier, String rider, String captain) {
 		return () -> {
 			barrier.await();
