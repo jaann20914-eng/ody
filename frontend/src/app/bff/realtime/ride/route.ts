@@ -21,6 +21,7 @@ import type { ApiErrorCode, DismountResponse, RideResponse } from "@/types";
  */
 const RIDE_CODES = new Set<string>([
   "RIDE_CAPTAIN_INACTIVE",
+  "RIDE_CAPTAIN_PRIVATE",
   "RIDE_SELF",
   "RIDE_ALREADY_RIDING",
   "RIDE_CHAIN_FORBIDDEN",

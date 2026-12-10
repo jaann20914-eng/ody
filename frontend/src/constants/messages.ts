@@ -77,6 +77,7 @@ export const SKIPPED_UNPLAYABLE = "재생할 수 없는 곡을 건너뛰었어�
 export const RIDE_REJECTED = {
   RIDE_SELF: "자기 자신은 따라갈 수 없어요",
   RIDE_CAPTAIN_INACTIVE: "지금은 따라갈 수 없는 사용자예요",
+  RIDE_CAPTAIN_PRIVATE: "비공개 사용자는 따라갈 수 없어요",
   RIDE_ALREADY_RIDING: "이미 따라가는 중이에요. 먼저 내려 주세요",
   RIDE_CHAIN_FORBIDDEN: "따라가기는 한 단계까지만 가능해요",
   RIDE_FULL: "따라가는 인원이 가득 찼어요",

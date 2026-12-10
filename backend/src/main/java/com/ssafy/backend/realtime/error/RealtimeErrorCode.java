@@ -25,6 +25,10 @@ public enum RealtimeErrorCode implements ErrorCode {
 	RIDE_CAPTAIN_INACTIVE(HttpStatus.CONFLICT, "RIDE_CAPTAIN_INACTIVE",
 			"지금은 따라갈 수 없는 사용자입니다."),
 
+	/** 따라갈 사람이 비공개다. 숨기로 한 사람의 위치와 재생을 남에게 옮겨 줄 수 없다. */
+	RIDE_CAPTAIN_PRIVATE(HttpStatus.FORBIDDEN, "RIDE_CAPTAIN_PRIVATE",
+			"비공개 사용자는 따라갈 수 없습니다."),
+
 	/** 자기 자신을 골랐다. 언제 다시 해도 안 되므로 400 이다. */
 	RIDE_SELF(HttpStatus.BAD_REQUEST, "RIDE_SELF", "자기 자신은 따라갈 수 없습니다."),
 

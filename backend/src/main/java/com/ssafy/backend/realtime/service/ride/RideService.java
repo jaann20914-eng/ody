@@ -48,6 +48,7 @@ import com.ssafy.backend.realtime.service.play.MusicPlayService;
 import com.ssafy.backend.realtime.service.user.UserDisplayService;
 
 import com.ssafy.backend.realtime.service.viewport.ViewportDeltaService;
+import com.ssafy.backend.user.mapper.UserMapper;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -82,6 +83,7 @@ public class RideService {
 	private final ViewportDeltaService viewportDeltaService; // 해체를 한 덩어리로 알림
 	private final NearbyChangeService nearbyChangeService; // 해체를 주변사람 목록에도 알림
 	private final UserDisplayService userDisplayService; // 탑승 알림에 실을 이름
+	private final UserMapper userMapper; // 인솔자 공개 여부
 
 	/**
 	 * 따라가기를 시작한다.
@@ -103,7 +105,15 @@ public class RideService {
 			throw new CustomException(RealtimeErrorCode.PRESENCE_ERROR);
 		}
 
-		// 3. 자격 확인과 등록을 한 번에 한다.
+		// 3. 인솔자가 비공개면 따라갈 수 없다. 따라가면 그 사람의 위치와 재생이 그대로 옮겨 온다.
+		//    예전에는 이 확인이 없어 비공개 사용자도 지도에서 누르면 따라갈 수 있었다.
+		//    사용자가 없어 null 이면 공개로 볼 근거가 없으므로 막는다.
+		if (!Boolean.TRUE.equals(userMapper.findIsPublic(captainEmail))) {
+			log.info("따라가기 거부 reason={}", RealtimeErrorCode.RIDE_CAPTAIN_PRIVATE);
+			throw new CustomException(RealtimeErrorCode.RIDE_CAPTAIN_PRIVATE);
+		}
+
+		// 4. 자격 확인과 등록을 한 번에 한다.
 		MountResult mounted = rideRedisRepository.mount(
 				riderEmail, captainEmail, before.epoch(), MAX_RIDERS);
 		if (mounted.status() != MountStatus.OK) {

@@ -16,6 +16,9 @@ public interface UserMapper {
 
 	void updateIsPublic(@Param("email") String email, @Param("isPublic") boolean isPublic);
 
+	/** 공개 여부만 읽는다. 사용자가 없으면 null. 따라가기 시작 시 인솔자 확인용. */
+	Boolean findIsPublic(@Param("email") String email);
+
 	int countDistinctPlayedMusic(@Param("email") String email);
 
 	int countDiscoveredMusic(@Param("email") String email);

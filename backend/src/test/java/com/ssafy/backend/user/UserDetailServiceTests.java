@@ -59,7 +59,7 @@ class UserDetailServiceTests {
 	void getDetail_otherPublicUser_returnsDetailWithIsMeFalse() {
 		UserMapper mapper = Mockito.mock(UserMapper.class);
 		when(mapper.findProfileByEmail("you@gmail.com")).thenReturn(row(true));
-		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader);
+		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader, event -> { });
 
 		UserDetailResponse result = service.getDetail("you@gmail.com", "me@gmail.com");
 
@@ -77,7 +77,7 @@ class UserDetailServiceTests {
 		when(mapper.findProfileByEmail("you@gmail.com")).thenReturn(row(true));
 		when(onlineStatusService.isOnline("you@gmail.com")).thenReturn(true);
 		UserService service = new UserService(
-				mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), onlineStatusService, musicReader);
+				mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), onlineStatusService, musicReader, event -> { });
 
 		assertThat(service.getDetail("you@gmail.com", "me@gmail.com").isOnline()).isTrue();
 	}
@@ -88,7 +88,7 @@ class UserDetailServiceTests {
 		UserMapper mapper = Mockito.mock(UserMapper.class);
 		when(mapper.findProfileByEmail("you@gmail.com")).thenReturn(row(true));
 		UserService service = new UserService(
-				mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader);
+				mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader, event -> { });
 
 		assertThat(service.getDetail("you@gmail.com", "me@gmail.com").isOnline()).isFalse();
 	}
@@ -101,7 +101,7 @@ class UserDetailServiceTests {
 		when(followService.countFollowers("you@gmail.com")).thenReturn(12);
 		when(followService.countFollowings("you@gmail.com")).thenReturn(8);
 		when(followService.isFollowing("me@gmail.com", "you@gmail.com")).thenReturn(true);
-		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), followService, online, musicReader);
+		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), followService, online, musicReader, event -> { });
 
 		UserDetailResponse result = service.getDetail("you@gmail.com", "me@gmail.com");
 
@@ -115,7 +115,7 @@ class UserDetailServiceTests {
 		UserMapper mapper = Mockito.mock(UserMapper.class);
 		FollowService followService = Mockito.mock(FollowService.class);
 		when(mapper.findProfileByEmail("me@gmail.com")).thenReturn(row(true));
-		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), followService, online, musicReader);
+		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), followService, online, musicReader, event -> { });
 
 		UserDetailResponse result = service.getDetail("me@gmail.com", "me@gmail.com");
 
@@ -128,7 +128,7 @@ class UserDetailServiceTests {
 		UserMapper mapper = Mockito.mock(UserMapper.class);
 		when(mapper.findProfileByEmail("you@gmail.com")).thenReturn(row(true));
 		when(mapper.countDistinctPlayedMusic("you@gmail.com")).thenReturn(42);
-		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader);
+		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader, event -> { });
 
 		UserDetailResponse result = service.getDetail("you@gmail.com", "me@gmail.com");
 
@@ -140,7 +140,7 @@ class UserDetailServiceTests {
 		UserMapper mapper = Mockito.mock(UserMapper.class);
 		when(mapper.findProfileByEmail("you@gmail.com")).thenReturn(row(true));
 		when(mapper.countDistinctPlayedMusic("you@gmail.com")).thenReturn(0);
-		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader);
+		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader, event -> { });
 
 		assertThat(service.getDetail("you@gmail.com", "me@gmail.com").playedMusicCnt()).isZero();
 	}
@@ -149,7 +149,7 @@ class UserDetailServiceTests {
 	void getDetail_privateOtherUser_doesNotCountPlayHistory() {
 		UserMapper mapper = Mockito.mock(UserMapper.class);
 		when(mapper.findProfileByEmail("you@gmail.com")).thenReturn(row(false));
-		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader);
+		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader, event -> { });
 
 		assertThatThrownBy(() -> service.getDetail("you@gmail.com", "me@gmail.com"))
 				.isInstanceOf(CustomException.class);
@@ -166,7 +166,7 @@ class UserDetailServiceTests {
 		when(mapper.findProfileByEmail("you@gmail.com")).thenReturn(row(true));
 		when(mapper.findLastPlayedMusicId("you@gmail.com")).thenReturn(10234L);
 		when(musicReader.findDetail(10234L)).thenReturn(Optional.of(music(10234L)));
-		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader);
+		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader, event -> { });
 
 		UserDetailResponse result = service.getDetail("you@gmail.com", "me@gmail.com");
 
@@ -179,7 +179,7 @@ class UserDetailServiceTests {
 		UserMapper mapper = Mockito.mock(UserMapper.class);
 		when(mapper.findProfileByEmail("you@gmail.com")).thenReturn(row(true));
 		when(mapper.findLastPlayedMusicId("you@gmail.com")).thenReturn(null);
-		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader);
+		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader, event -> { });
 
 		assertThat(service.getDetail("you@gmail.com", "me@gmail.com").lastMusic()).isNull();
 		Mockito.verify(musicReader, Mockito.never()).findDetail(Mockito.anyLong());
@@ -192,7 +192,7 @@ class UserDetailServiceTests {
 		when(mapper.findProfileByEmail("you@gmail.com")).thenReturn(row(true));
 		when(mapper.findLastPlayedMusicId("you@gmail.com")).thenReturn(999L);
 		when(musicReader.findDetail(999L)).thenReturn(Optional.empty());
-		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader);
+		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader, event -> { });
 
 		assertThat(service.getDetail("you@gmail.com", "me@gmail.com").lastMusic()).isNull();
 	}
@@ -203,7 +203,7 @@ class UserDetailServiceTests {
 		when(mapper.findProfileByEmail("you@gmail.com")).thenReturn(row(true));
 		when(mapper.countDistinctPlayedMusic("you@gmail.com")).thenReturn(42);
 		when(mapper.countDiscoveredMusic("you@gmail.com")).thenReturn(7);
-		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader);
+		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader, event -> { });
 
 		UserDetailResponse result = service.getDetail("you@gmail.com", "me@gmail.com");
 
@@ -217,7 +217,7 @@ class UserDetailServiceTests {
 		UserMapper mapper = Mockito.mock(UserMapper.class);
 		when(mapper.findProfileByEmail("you@gmail.com")).thenReturn(row(true));
 		when(mapper.countDiscoveredMusic("you@gmail.com")).thenReturn(0);
-		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader);
+		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader, event -> { });
 
 		assertThat(service.getDetail("you@gmail.com", "me@gmail.com").discoveredMusicCnt()).isZero();
 	}
@@ -226,7 +226,7 @@ class UserDetailServiceTests {
 	void getDetail_selfPrivateUser_returnsDetailWithIsMeTrue() {
 		UserMapper mapper = Mockito.mock(UserMapper.class);
 		when(mapper.findProfileByEmail("you@gmail.com")).thenReturn(row(false));
-		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader);
+		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader, event -> { });
 
 		UserDetailResponse result = service.getDetail("you@gmail.com", "you@gmail.com");
 
@@ -238,7 +238,7 @@ class UserDetailServiceTests {
 	void getDetail_otherPrivateUser_throwsUserPrivate() {
 		UserMapper mapper = Mockito.mock(UserMapper.class);
 		when(mapper.findProfileByEmail("you@gmail.com")).thenReturn(row(false));
-		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader);
+		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader, event -> { });
 
 		assertThatThrownBy(() -> service.getDetail("you@gmail.com", "me@gmail.com"))
 				.isInstanceOf(CustomException.class)
@@ -250,7 +250,7 @@ class UserDetailServiceTests {
 	void getDetail_notFound_throwsUserNotFound() {
 		UserMapper mapper = Mockito.mock(UserMapper.class);
 		when(mapper.findProfileByEmail("nobody@gmail.com")).thenReturn(null);
-		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader);
+		UserService service = new UserService(mapper, Mockito.mock(AuthMapper.class), Mockito.mock(FollowService.class), online, musicReader, event -> { });
 
 		assertThatThrownBy(() -> service.getDetail("nobody@gmail.com", "me@gmail.com"))
 				.isInstanceOf(CustomException.class)
