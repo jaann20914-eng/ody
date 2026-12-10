@@ -554,6 +554,26 @@ class RideServiceTests {
 		verify(rideRedisRepository).riderLeave(RIDER);
 	}
 
+	@Test
+	@DisplayName("확인과 등록 사이에 인솔자가 비공개로 바꾸면 등록을 되돌린다")
+	void captainWentPrivateDuringMountIsUndone() {
+		givenStanding(20999L, 1);
+		givenMountOk();
+		// 첫 확인은 공개, 등록 직후 재확인에서는 비공개
+		when(userMapper.findIsPublic(CAPTAIN)).thenReturn(true, false);
+
+		assertThatThrownBy(() -> service.mount(RIDER, CAPTAIN))
+				.isInstanceOfSatisfying(CustomException.class,
+						e -> assertThat(e.getErrorCode()).isEqualTo(RealtimeErrorCode.RIDE_CAPTAIN_PRIVATE));
+
+		// 등록은 지우고, 자리 이동·재생 기록·알림까지는 가지 않는다
+		verify(rideRedisRepository).riderLeave(RIDER);
+		verify(presenceRedisRepository, never()).applyRidePlacement(
+				anyString(), anyLong(), any(), any(), any(), any(),
+				anyLong(), anyInt(), anyDouble(), anyDouble(), anyInt(), anyInt());
+		verifyNoInteractions(musicPlayService);
+	}
+
 	/** 되돌리기까지 실패해도 원래 오류를 그대로 올려야 원인을 알 수 있다. */
 	@Test
 	@DisplayName("되돌리기가 실패해도 원래 오류를 올린다")

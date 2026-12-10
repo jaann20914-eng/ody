@@ -125,6 +125,16 @@ public class RideService {
 		// "따라가는 중인데 지도에도 있는" 상태가 되므로 되돌린다.
 		boolean placed = false;
 		try {
+			// 공개 여부를 한 번 더 본다. 3번 확인과 4번 등록 사이에 인솔자가 비공개로 바꾸면,
+			// 그쪽의 선단 해체는 이미 끝났는데 이 등록만 늦게 들어가 비공개 인솔자에게 붙어 남는다.
+			// 등록 뒤에 다시 보면 두 순서 모두 닫힌다 —
+			//  - 비공개 저장이 이 확인보다 먼저: 여기서 걸려 등록을 되돌린다.
+			//  - 비공개 저장이 이 확인보다 나중: 해체가 저장 뒤에 일어나므로 이 등록도 함께 풀린다.
+			if (!Boolean.TRUE.equals(userMapper.findIsPublic(captainEmail))) {
+				log.info("따라가기 거부(등록 직후 재확인) reason={}", RealtimeErrorCode.RIDE_CAPTAIN_PRIVATE);
+				throw new CustomException(RealtimeErrorCode.RIDE_CAPTAIN_PRIVATE);
+			}
+
 			// 4. 인솔자가 서 있는 곡의 자리를 계산한다.
 			Spot spot = spotOf(mounted.musicId(), mounted.layer());
 			Placement placement = spot.placement();

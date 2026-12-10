@@ -1,7 +1,8 @@
 package com.ssafy.backend.realtime.service.ride;
 
 import org.springframework.context.annotation.Profile;
-import org.springframework.context.event.EventListener;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.stereotype.Component;
 
 import com.ssafy.backend.realtime.dto.ride.RideEndReason;
@@ -27,7 +28,9 @@ public class RideVisibilityListener {
 
 	private final RideService rideService;
 
-	@EventListener
+	// 비공개 값이 DB에 저장된 뒤에 푼다. 저장 전에 풀면, 그 사이 들어온 탑승이 아직 공개로 읽어
+	// 재확인(RideService#mount)을 통과해 버린다. 트랜잭션 밖에서 발행돼도 실행되게 fallback 을 켠다.
+	@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
 	public void onVisibilityChanged(UserVisibilityChanged event) {
 		if (event.isPublic()) {
 			return; // 공개로 바뀐 것은 따라가기에 영향이 없다
